@@ -27,8 +27,8 @@ Tabulator.registerModule([
 
 const INTERACTIVE_SELECTOR = "button,input,select,a,textarea,label,[role='button']";
 
-function compareValues(left, right) {
-  if (typeof left === "number" && typeof right === "number") return left - right;
+export function compareValues(left, right) {
+  if (typeof left === "number" && typeof right === "number") return left === right ? 0 : left - right;
   return String(left ?? "").localeCompare(String(right ?? ""), undefined, { numeric: true });
 }
 
