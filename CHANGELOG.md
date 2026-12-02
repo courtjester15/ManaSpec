@@ -6,6 +6,11 @@ This file is intentionally higher level than Git history. Add user-visible workf
 
 ## Unreleased
 
+### Changed — 2026-12-01
+
+- Added phone and small-tablet lists for React Radar, Positions, Signals, and Transactions, with sortable summaries and direct actions. Aligned shared controls and increased touch targets.
+- Restored exact single card art previews from card names in Radar and Positions.
+
 ### Added — 2026-11-11
 
 - React candidate: exact-asset manual Market/NM-listing evidence with source/time/confidence, thesis/release review, sparse history and premium-print research; source-aware review signals.

@@ -1,0 +1,74 @@
+.react-card-art-image {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100dvh - 140px);
+  margin: auto;
+  object-fit: contain;
+}
+
+/* Keep the shared search, scopes and dropdowns on the same control baseline. */
+.workspace-toolbar-controls > :is(.workspace-search, .filter-control, .workspace-page-size) {
+  margin: 0;
+  min-width: 0;
+}
+
+.workspace-toolbar-scope .workspace-scope {
+  box-sizing: border-box;
+  min-height: var(--workspace-control-h);
+  align-items: center;
+}
+
+@media (max-width: 820px) {
+  .workflow-view-control { display: none; }
+  .workbar .toolbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
+  .workbar .toolbar-tab { min-width: 0; min-height: 44px; justify-content: center; padding-inline: 4px; }
+  .workspace-toolbar, .asset-list { --workspace-control-h: 44px; }
+  .workspace-toolbar-controls > .workspace-search { flex-basis: 100%; }
+  .workspace-toolbar-controls > .filter-control { flex-grow: 1; }
+  .workspace-scope button, .workspace-discovery .search-submit, .workspace-discovery input { min-height: 44px; }
+  .workspace-discovery .search-results { position: static; max-height: min(320px, 45dvh); margin-top: 8px; }
+  .workspace-discovery .search-results > button { min-height: 44px; }
+  .workspace-search input, .workspace-toolbar select, .workspace-toolbar input, .asset-list select,
+  .react-modal input:not([type="checkbox"]), .react-modal select, .react-modal textarea { font-size: 16px; }
+  .workspace-metric { grid-template-columns: minmax(0, 1fr); }
+  .workspace-metric > strong { overflow-wrap: anywhere; }
+  .workspace-metric > small, .workspace-metric > em { white-space: normal; }
+  .asset-list-sort, .asset-list-pages { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .asset-list-sort { margin: 0 0 8px; }
+  .asset-list-sort select { width: auto; max-width: 100%; min-height: 44px; margin: 0; }
+  .asset-list-items { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }
+  .asset-list-items > li { min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+  .asset-list-name, .asset-list-context, .asset-list-metrics dd { overflow-wrap: anywhere; }
+  .asset-list-name .card-identity strong { overflow: visible; white-space: normal; }
+  .asset-list-name .table-link { width: auto; height: auto; min-height: 44px; max-width: 100%; padding-inline: 0; border: 0; background: transparent; color: var(--accent); text-align: left; white-space: normal; }
+  .asset-list-context { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+  .asset-list-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 116px), 1fr)); gap: 8px; margin: 0 0 10px; }
+  .asset-list-metrics dt { font-size: 12px; color: var(--muted); }
+  .asset-list-metrics dd { margin: 2px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .asset-list .ms-tabulator-stepper { height: auto; grid-template-columns: 44px minmax(24px, auto) 44px; }
+  .asset-list .ms-tabulator-stepper button { width: 44px; height: 44px; min-height: 44px; margin: 0; font-size: 16px; }
+  .asset-list-actions, .asset-list-actions .table-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 6px; }
+  .asset-list-actions :is(button, a), .asset-list-pages button, .asset-list-manage button { width: auto; min-height: 44px; margin: 0; }
+  .asset-list-actions button > svg { width: 16px; height: 16px; stroke: currentColor; fill: none; }
+  .asset-list-manage { margin-top: 6px; }
+  .asset-list-manage summary { min-height: 44px; padding: 12px 0; cursor: pointer; color: var(--muted); }
+  .asset-list-pages { justify-content: space-between; margin-top: 8px; }
+  .react-modal { max-height: calc(100dvh - 16px); }
+  .react-modal > header { gap: 8px; }
+  .react-modal > header h3 { min-width: 0; overflow-wrap: anywhere; }
+  .react-modal > header button { flex: 0 0 auto; min-width: 44px; min-height: 44px; }
+  .react-modal .react-modal-body { max-height: none; min-height: 0; }
+  .react-modal[open] { display: flex; flex-direction: column; }
+  .react-modal.card-detail-dialog { inset: 8px; width: auto; max-height: calc(100dvh - 16px); }
+  .card-detail-dialog .react-modal-body { width: 100%; }
+  .card-detail-dialog .compact-detail-identity { flex-wrap: wrap; }
+  .card-detail-dialog .compact-detail-identity > * { white-space: normal; overflow-wrap: anywhere; }
+  .card-detail-dialog .compact-detail-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card-detail-dialog :is(.compact-plan-fields, .compact-market-form, .compact-note-form) input,
+  .card-detail-dialog :is(.compact-market-form, .compact-note-form, .compact-secondary-actions) button { min-height: 44px; }
+}
+
+@media (max-width: 440px) {
+  .workbar .toolbar-tab { flex-direction: column; gap: 2px; font-size: 11px; }
+  .workbar .toolbar-tab-icon { width: 14px; height: 14px; }
+}

@@ -241,7 +241,7 @@ For a React implementation milestone:
 
 ### Card Detail Browser QA
 
-In the authoritative vanilla app, clicking the card name currently opens art preview, not Card Detail. In React, the verified dense-table contract uses the row body to open Card Detail while interactive controls stop row activation. Do not transfer either click contract to the other implementation accidentally.
+In vanilla, clicking the card name opens the art preview. React Radar and Positions also open the art preview from the single card name. React desktop row bodies and phone Details buttons open Card Detail. Sealed product names open product detail.
 
 For Card Detail QA, use one of these entry points:
 

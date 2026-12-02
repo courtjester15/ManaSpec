@@ -34,29 +34,29 @@
       "bytes": 1502661,
       "sha256": "370f1a5a04dea94918374cb3d71739ede556f89703c235d57f2498d24a5a146a"
     },
-    "assets/index-d2n3CQwS.js": {
-      "bytes": 655149,
-      "sha256": "796a88e9faaa328beda18767a55930c7722ebf342f3474c49f03eb4120f73823"
+    "assets/index-5Ii6lsTj.js": {
+      "bytes": 659526,
+      "sha256": "c6a1c74650a7dbac20536c7c60db936e76687df8f671db527d80af46a839b61f"
     },
-    "assets/index-d2n3CQwS.js.map": {
-      "bytes": 2811231,
-      "sha256": "e7af7df9ed9839230cc6045ecdfff7139adf191ca24513df81d4a3d03f1c88cf"
+    "assets/index-5Ii6lsTj.js.map": {
+      "bytes": 2823248,
+      "sha256": "99e25c8d7c83f7b9400f2b4fd595e02bbbd6284614a1ee296d76e0961d2e7855"
     },
-    "assets/index-D8FwzYwg.css": {
-      "bytes": 138649,
-      "sha256": "35276c8713f017b73e99664e403a257004623ad5ef13c3c2fa936314d275696b"
+    "assets/index-O5YjR59e.css": {
+      "bytes": 142866,
+      "sha256": "8cc3335a99849d4b142ff477b23bc3447b35ffb64f9f7352dae1dae6e780e1eb"
     },
     "assets/manaspec-mark-C1H8lgsP.png": {
       "bytes": 222812,
       "sha256": "f64369da5823d28735c0c185d4553b2838a22387b91dfb992f32c212b3c31498"
     },
-    "assets/PriceHistory-BC7fchoG.js": {
+    "assets/PriceHistory-Buc_dWDx.js": {
       "bytes": 174514,
-      "sha256": "06eb5585506988d7d26c55cb3975ba5bfc5df610d0911534e39057c71a1429d9"
+      "sha256": "08d5df0eeaff6623722cdb149af78578177917f3599996b3cdafc8ebc6033d5a"
     },
-    "assets/PriceHistory-BC7fchoG.js.map": {
+    "assets/PriceHistory-Buc_dWDx.js.map": {
       "bytes": 777892,
-      "sha256": "da614cbeb699929f66afd74a550da8e9466c322751c343fed113992e208b5433"
+      "sha256": "15652b0e0ffd2688d91666d5787a2d68301b885fcfc1d0280c55d7350c521b66"
     },
     "assets/sealed-catalog-dPJfWl6u.js": {
       "bytes": 1735786,
@@ -68,7 +68,7 @@
     },
     "index.html": {
       "bytes": 818,
-      "sha256": "7a0c3fc503ee7abe4d745f69cd92f20ef6df5bd4c7f80b7feb30a9272bda6a07"
+      "sha256": "a8b48e16dac0fccc26e148e3b93743a01b9170405f961bceb202b0ed8140c329"
     }
   }
 }
