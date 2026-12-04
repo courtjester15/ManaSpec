@@ -2,6 +2,10 @@
   "schemaVersion": 1,
   "deployPrefix": "/ManaSpec/react-spike/",
   "files": {
+    "app-shell.webmanifest": {
+      "bytes": 432,
+      "sha256": "5f919a5ce6d2177a11b230815bf5b5971aed1c02071a388127c5192e5d5acf37"
+    },
     "assets/images/apple-touch-icon.png": {
       "bytes": 24796,
       "sha256": "d42b8754c12a8ffadf6c038cf50dac3fb0e77c5a83fb27c4b6ee6506f2e28d7f"
@@ -34,29 +38,29 @@
       "bytes": 1502661,
       "sha256": "370f1a5a04dea94918374cb3d71739ede556f89703c235d57f2498d24a5a146a"
     },
-    "assets/index-d2n3CQwS.js": {
-      "bytes": 655149,
-      "sha256": "796a88e9faaa328beda18767a55930c7722ebf342f3474c49f03eb4120f73823"
+    "assets/index-DCONBVe6.js": {
+      "bytes": 661192,
+      "sha256": "443d39d1fc7032d911741aa496a2a5105a2912744d5158c57a2e68d42468192e"
     },
-    "assets/index-d2n3CQwS.js.map": {
-      "bytes": 2811231,
-      "sha256": "e7af7df9ed9839230cc6045ecdfff7139adf191ca24513df81d4a3d03f1c88cf"
+    "assets/index-DCONBVe6.js.map": {
+      "bytes": 2826484,
+      "sha256": "ca2f304bac0fa9bb760a9622d56c5d9db5a12dbc0cfd207e4a71dc8a3d3295b1"
     },
-    "assets/index-D8FwzYwg.css": {
-      "bytes": 138649,
-      "sha256": "35276c8713f017b73e99664e403a257004623ad5ef13c3c2fa936314d275696b"
+    "assets/index-pS67vj71.css": {
+      "bytes": 138793,
+      "sha256": "f5a2262932c6db61fda5f540cab44c0fbb7df7c4b2c43574af7679f6f88b4865"
     },
     "assets/manaspec-mark-C1H8lgsP.png": {
       "bytes": 222812,
       "sha256": "f64369da5823d28735c0c185d4553b2838a22387b91dfb992f32c212b3c31498"
     },
-    "assets/PriceHistory-BC7fchoG.js": {
+    "assets/PriceHistory-M9jnXtq8.js": {
       "bytes": 174514,
-      "sha256": "06eb5585506988d7d26c55cb3975ba5bfc5df610d0911534e39057c71a1429d9"
+      "sha256": "42350db8305f2a57fc5fa6f5b02b95dbc247405cc94efa7e7ba5aeaeb10a4027"
     },
-    "assets/PriceHistory-BC7fchoG.js.map": {
+    "assets/PriceHistory-M9jnXtq8.js.map": {
       "bytes": 777892,
-      "sha256": "da614cbeb699929f66afd74a550da8e9466c322751c343fed113992e208b5433"
+      "sha256": "9b7f12bf162a8dcfba3aa341eb085ed3e952bd986026eeea04579ffd9bf844bb"
     },
     "assets/sealed-catalog-dPJfWl6u.js": {
       "bytes": 1735786,
@@ -67,8 +71,12 @@
       "sha256": "0d8b2099217ad2a6825e4ea59d728a15f884a4d180e919f6bbab0ec8ad6e7ba6"
     },
     "index.html": {
-      "bytes": 818,
-      "sha256": "7a0c3fc503ee7abe4d745f69cd92f20ef6df5bd4c7f80b7feb30a9272bda6a07"
+      "bytes": 876,
+      "sha256": "8a84b2ead18d6f768221700e79f91943f6bb17cdee86c453f91285cfafcfebcb"
+    },
+    "offline-worker.js": {
+      "bytes": 2043,
+      "sha256": "14e20889ede191bd13ddea76ddd7bd26be019c113103194554364d8fbc26480d"
     }
   }
 }

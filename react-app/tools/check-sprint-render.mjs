@@ -14,6 +14,8 @@ const server = await createServer({
 });
 try {
   const { AppStateProvider } = await server.ssrLoadModule("/src/state/AppState.jsx");
+  const { ConnectivityProvider } = await server.ssrLoadModule("/src/state/Connectivity.jsx");
+  const { App } = await server.ssrLoadModule("/src/app/App.jsx");
   const { createStorageAdapter } = await server.ssrLoadModule("/src/persistence/storage.js");
   const { MarketEvidence } = await server.ssrLoadModule("/src/features/shared/MarketEvidence.jsx");
   const { ExitComparison } = await server.ssrLoadModule("/src/features/shared/ExitComparison.jsx");
@@ -23,7 +25,8 @@ try {
   function render(Component, props = {}, data = {}) {
     const entries = new Map(Object.entries(data).map(([key, value]) => [key, JSON.stringify(value)]));
     const adapter = createStorageAdapter({ getItem: key => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, value), removeItem: key => entries.delete(key) });
-    return renderToString(React.createElement(AppStateProvider, { adapter }, React.createElement(MemoryRouter, null, React.createElement(Component, props))));
+    return renderToString(React.createElement(ConnectivityProvider, { hosted: false },
+      React.createElement(AppStateProvider, { adapter }, React.createElement(MemoryRouter, { initialEntries: ["/dashboard"] }, React.createElement(Component, props)))));
   }
   assert.match(render(MarketEvidence, { item: position }), /Unknown is not a zero price/);
   const desk = render(ExitComparison, { position }, { specs: [position] });
@@ -39,7 +42,21 @@ try {
     const html = render(views[name], {}, { specs: Array.from({ length: 100 }, (_, index) => ({ ...position, id: `synthetic-${index}|foil`, scryfall_id: `synthetic-${index}` })) });
     assert.ok(html.length > 100, `${name} renders a populated shell`);
   }
-  console.log("Sprint static-render checks passed: unknown evidence, exit desk, prefilled $531 receipt, empty and 100-position route shells. Browser layout/focus/keyboard remain unverified.");
+  const onlineDescriptor = Object.getOwnPropertyDescriptor(navigator, "onLine");
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+  try {
+    const sales = render(TradeDialog, { trade: { item: position, mode: "SELL" } }, { specs: [position] });
+    assert.match(sales, /Reconnect to ManaSpec/);
+    assert.match(sales, /<button type="submit" disabled="">Confirm sale<\/button>/);
+    const shell = render(App, {}, { specs: [position], priceRefreshStatus: { checkedAt: "2026-12-01T13:00:00.000Z", updatedCount: 1 } });
+    assert.match(shell, /this browser’s saved data/);
+    assert.match(shell, /Last single-price audit/);
+    assert.match(render(App), /No watched ideas, holdings, or trades are saved/);
+  } finally {
+    if (onlineDescriptor) Object.defineProperty(navigator, "onLine", onlineDescriptor);
+    else delete navigator.onLine;
+  }
+  console.log("Sprint static-render checks passed: unknown evidence, exit desk, prefilled $531 receipt, empty and 100-position route shells, and offline banner and blocked trade. Browser layout/focus/keyboard remain unverified.");
 } finally {
   await server.close();
 }

@@ -1,0 +1,43 @@
+/* global BUILD */
+const scope = new URL(self.registration.scope);
+const cachePrefix = `manaspec-shell:${scope.href}:`;
+const cacheName = cachePrefix + BUILD.version;
+const entry = new URL("index.html", scope).href;
+const assets = new Set(BUILD.assets.map(path => new URL(path, scope).href));
+
+self.addEventListener("install", event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    await cache.addAll([entry, ...assets].map(url => new Request(url, {
+      cache: "reload", credentials: "omit",
+    })));
+    // An update waits for tabs using the previous shell to close.
+  })());
+});
+
+self.addEventListener("activate", event => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.filter(name => name.startsWith(cachePrefix) && name !== cacheName)
+      .map(name => caches.delete(name)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener("fetch", event => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+  if (request.mode === "navigate" && (request.url === scope.href || request.url === entry)) {
+    // Online navigation can load an updated release or rollback.
+    event.respondWith(fetch(request, { cache: "no-store", signal: AbortSignal.timeout(4000) }).catch(async error => {
+      const cached = await (await caches.open(cacheName)).match(entry);
+      if (cached) return cached;
+      throw error;
+    }));
+  } else if (assets.has(request.url)) {
+    event.respondWith((async () => {
+      const cached = await (await caches.open(cacheName)).match(request);
+      return cached || fetch(request);
+    })());
+  }
+});

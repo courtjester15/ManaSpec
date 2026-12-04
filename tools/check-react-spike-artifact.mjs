@@ -7,7 +7,7 @@ const repositoryRoot = resolve(import.meta.dirname, "..");
 const artifactRoot = join(repositoryRoot, "react-spike");
 const manifestPath = join(artifactRoot, "artifact-manifest.json");
 const deployPrefix = "/ManaSpec/react-spike/";
-const textExtensions = new Set([".css", ".html", ".js", ".json", ".map", ".svg", ".txt"]);
+const textExtensions = new Set([".css", ".html", ".js", ".json", ".map", ".svg", ".txt", ".webmanifest"]);
 
 function fail(message) {
   console.error(`React spike artifact check failed: ${message}`);
