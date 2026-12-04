@@ -6,6 +6,10 @@ This file is intentionally higher level than Git history. Add user-visible workf
 
 ## Unreleased
 
+### Added — 2026-12-03
+
+- The hosted React candidate can cache its own app files for offline launch, display saved portfolio data and accept same-device plans and notes. Confirming trades and running price audits require a connection.
+
 ### Changed — 2026-11-26
 
 - Added ManaSpec contributor skills, React lint and domain import checks, and synthetic route rendering to the candidate PR workflow. The release artifact pipeline and production deployment are unchanged.

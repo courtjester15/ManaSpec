@@ -4,6 +4,8 @@ import { formatMoney } from "../../domain/portfolio.js";
 import { TRADE_CHARGES, transactionCashAmount } from "../../domain/tradeEconomics.js";
 import { canReverseTrade, reverseTrade } from "../../domain/trading.js";
 import { useAppState } from "../../state/AppState.jsx";
+import { useConnectivity } from "../../state/Connectivity.jsx";
+import { reconnectMessage } from "../../services/connectivity.js";
 import { TradeAmounts } from "./TradeDialog.jsx";
 import { Modal } from "./ui.jsx";
 
@@ -19,6 +21,8 @@ export function TransactionReceipt({ item, onClose }) {
 
 function Receipt({ item, onClose }) {
   const { state, updateState } = useAppState();
+  const { offline, checking, checkConnection, runOnline } = useConnectivity();
+  const [saving, setSaving] = useState(false);
   const [correcting, setCorrecting] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
@@ -27,13 +31,21 @@ function Receipt({ item, onClose }) {
   const selling = item.type === "SELL";
   const reversedBy = [...state.transactions, ...state.sealedTransactions].find(tx => tx.reversesId === item.id);
   const canReverse = canReverseTrade(state, item);
-  function reverse(event) {
+  async function reverse(event) {
     event.preventDefault();
+    const form = event.currentTarget;
+    setError("");
+    setSaving(true);
     try {
-      updateState(current => reverseTrade(current, item, reason));
-      setCorrecting(false);
+      await runOnline(() => {
+        if (!form.isConnected) return;
+        updateState(current => reverseTrade(current, item, reason));
+        setCorrecting(false);
+      });
     } catch (failure) {
       setError(failure.message);
+    } finally {
+      setSaving(false);
     }
   }
   return <div className="react-form">
@@ -61,8 +73,9 @@ function Receipt({ item, onClose }) {
     {correcting && canReverse ? <form className="react-form" onSubmit={reverse}>
       <p>Reversing restores the previous holding and offsets this trade’s cash movement. Then you can record a replacement trade.</p>
       <label><span>Reason for reversal</span><textarea required rows="2" value={reason} onChange={event => { setReason(event.target.value); setError(""); }} /></label>
-      {error && <p role="alert">{error}</p>}
-      <div className="modal-actions"><button type="button" className="secondary" onClick={() => setCorrecting(false)}>Cancel reversal</button><button type="submit" className="danger">Confirm reversal</button></div>
+      {offline && <div><p role="status">{reconnectMessage}</p><button type="button" className="secondary" disabled={checking} onClick={checkConnection}>Retry connection</button></div>}
+      {error && error !== reconnectMessage && <p role="alert">{error}</p>}
+      <div className="modal-actions"><button type="button" className="secondary" onClick={() => setCorrecting(false)}>Cancel reversal</button><button type="submit" className="danger" disabled={offline || saving}>{saving ? "Checking connection…" : "Confirm reversal"}</button></div>
     </form> : <div className="modal-actions">
       {canReverse && <button type="button" className="danger" onClick={() => { setError(""); setCorrecting(true); }}>Reverse trade</button>}
       <button type="button" className="secondary" onClick={onClose}>Done</button>
