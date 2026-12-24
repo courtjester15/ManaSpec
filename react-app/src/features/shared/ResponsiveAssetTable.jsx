@@ -14,6 +14,10 @@ function isNarrow() {
   return window.matchMedia(narrowScreen).matches;
 }
 
+function isNarrowOnServer() {
+  return false;
+}
+
 function cellValue(column, item) {
   const value = item[column.key];
   if (column.mobileFormat) return column.mobileFormat(item);
@@ -24,7 +28,7 @@ function cellValue(column, item) {
 export function ResponsiveAssetTable({
   mobileColumns, mobileFields, mobileActions = [], mobileActionLabel, canOpen, ...table
 }) {
-  const narrow = useSyncExternalStore(subscribe, isNarrow);
+  const narrow = useSyncExternalStore(subscribe, isNarrow, isNarrowOnServer);
   if (!narrow) return <TabulatorTable {...table} />;
   return <AssetList {...table} columns={mobileColumns || table.columns}
     fields={mobileFields} actions={mobileActions} actionLabel={mobileActionLabel} canOpen={canOpen} />;
