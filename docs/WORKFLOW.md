@@ -20,6 +20,8 @@ The owner's 2026-10-31 handoff and [Epic #26](https://github.com/courtjester15/M
 
 Docs own durable present truth; Issues own work and discovery; PRs/Git own delivered proof/history. Chat and archived notes are not the sole record of decisions.
 
+Follow the [engineering queue](ENGINEERING_QUEUE.md) for scheduled work, fresh-session checkpoints, shared write ownership and the [weekly engineering digest](audits/weekly-engineering-digest.md).
+
 ## Issue classification and execution
 
 Use `P0`–`P3` for **implementation-ready** and `E0`–`E3` for **exploration/evidence** where labels exist. `0` immediate, `1` near-term, `2` later, `3` deferred/dependent. Priority and readiness differ: an important `E1` is still not a build order. Agree new/material classifications with Jason rather than auto-labeling.
