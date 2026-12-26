@@ -19,6 +19,7 @@ jobs:
         sample: [1, 2, 3]
     env:
       PREVIEW_ORIGIN: http://127.0.0.1:4173
+      CAPTURE_SCREENSHOTS: ${{ matrix.sample == 1 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,6 +58,7 @@ jobs:
           const { join } = require("node:path");
 
           const origin = process.env.PREVIEW_ORIGIN;
+          const captureScreenshots = process.env.CAPTURE_SCREENSHOTS === "true";
           const name = "Synthetic Radar Foil";
           const radar = [{
             id: "synthetic-radar|foil",
@@ -90,21 +92,39 @@ jobs:
               const response = await page.goto(origin + "/#/radar", { waitUntil: "domcontentloaded" });
               assert.equal(response.status(), 200);
               await page.getByRole("heading", { name: "Radar", exact: true }).waitFor();
-              const role = layout === ".asset-list" ? "region" : "grid";
-              const grid = page.locator(layout).and(page.getByRole(role, { name: "Radar ideas" }));
-              const notes = grid.getByRole("button", { name: "No notes for " + name, exact: true });
+              const notesIn = role => page.getByRole(role, { name: "Radar ideas" })
+                .getByRole("button", { name: "No notes for " + name, exact: true });
+              const notes = notesIn(layout);
               await notes.waitFor();
               const usable = performance.now();
               await notes.focus();
               assert.equal(await notes.evaluate(button => button === document.activeElement), true);
+              if (captureScreenshots) {
+                await page.screenshot({ path: join(process.env.RUNNER_TEMP, "radar-" + viewport.width + "-workspace.png") });
+              }
               await page.keyboard.press("Enter");
               const dialog = page.getByRole("dialog", { name });
               await dialog.waitFor();
               await dialog.getByText("TST #7 · Foil", { exact: true }).waitFor();
+              const bounds = await dialog.boundingBox();
+              assert.ok(bounds && bounds.x >= -1 && bounds.y >= -1
+                && bounds.x + bounds.width <= viewport.width + 1
+                && bounds.y + bounds.height <= viewport.height + 1,
+              "Notes dialog should fit inside the viewport: " + JSON.stringify(bounds));
+              if (captureScreenshots) {
+                await page.screenshot({ path: join(process.env.RUNNER_TEMP, "radar-" + viewport.width + "-notes.png") });
+              }
               await page.keyboard.press("Escape");
               await dialog.waitFor({ state: "hidden" });
               assert.equal(await notes.evaluate(button => button === document.activeElement), true,
                 "Escape should return focus to the Notes button");
+              if (viewport.width === 390) {
+                // Exercise the media-query subscription without reloading the route.
+                await page.setViewportSize({ width: 821, height: viewport.height });
+                await notesIn("grid").waitFor();
+                await page.setViewportSize({ width: 820, height: viewport.height });
+                await notesIn("region").waitFor();
+              }
               assert.deepEqual(errors, []);
               console.log(viewport.width + "px ready in " + Math.round(usable - started)
                 + " ms; Radar assertions in " + Math.round(performance.now() - usable) + " ms");
@@ -122,7 +142,11 @@ jobs:
             const browser = await chromium.launch({ timeout: 20000 });
             console.log("Chromium launched in " + Math.round(performance.now() - launchStarted) + " ms");
             try {
-              for (const [width, height, layout] of [[390, 844, ".asset-list"], [1366, 768, ".ms-tabulator"]]) {
+              const radarViewports = [
+                [360, 800, "region"], [390, 844, "region"], [430, 932, "region"],
+                [768, 1024, "region"], [1366, 768, "grid"], [1920, 1080, "grid"],
+              ];
+              for (const [width, height, layout] of radarViewports) {
                 const viewport = { width, height };
                 try {
                   await exercise(browser, viewport, layout, false);
@@ -149,5 +173,6 @@ jobs:
           path: |
             ${{ runner.temp }}/manaspec-preview.log
             ${{ runner.temp }}/radar-*.zip
+            ${{ runner.temp }}/radar-*.png
           retention-days: 7
           if-no-files-found: ignore
