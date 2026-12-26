@@ -90,7 +90,8 @@ jobs:
               const response = await page.goto(origin + "/#/radar", { waitUntil: "domcontentloaded" });
               assert.equal(response.status(), 200);
               await page.getByRole("heading", { name: "Radar", exact: true }).waitFor();
-              const grid = page.locator(layout).and(page.getByRole("region", { name: "Radar ideas" }));
+              const role = layout === ".asset-list" ? "region" : "grid";
+              const grid = page.locator(layout).and(page.getByRole(role, { name: "Radar ideas" }));
               const notes = grid.getByRole("button", { name: "No notes for " + name, exact: true });
               await notes.waitFor();
               const usable = performance.now();
