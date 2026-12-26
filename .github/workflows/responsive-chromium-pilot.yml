@@ -1,0 +1,152 @@
+name: Responsive Chromium pilot
+
+on:
+  pull_request:
+    branches: [codex/market-exit-workflow]
+    paths: [".github/workflows/responsive-chromium-pilot.yml", "react-app/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  radar:
+    if: github.head_ref == 'codex/issue-31-mobile-workflows'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2, 3]
+    env:
+      PREVIEW_ORIGIN: http://127.0.0.1:4173
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: react-app/package-lock.json
+      - name: Install and build candidate
+        working-directory: react-app
+        run: |
+          time npm ci
+          npm run build
+      - name: Install pinned Playwright and Chromium
+        run: |
+          time npm install --prefix "$RUNNER_TEMP/playwright" --no-audit --no-fund --ignore-scripts playwright@1.58.2
+          time "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+      - name: Measure loopback readiness and exercise Radar
+        working-directory: react-app
+        run: |
+          echo "Candidate $(git rev-parse HEAD)"
+          npm run preview -- --port 4173 --strictPort > "$RUNNER_TEMP/manaspec-preview.log" 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          start_ms=$(date +%s%3N)
+          if ! curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 --max-time 2 "$PREVIEW_ORIGIN/" -o /dev/null; then
+            cat "$RUNNER_TEMP/manaspec-preview.log"
+            exit 1
+          fi
+          echo "Preview ready in $(($(date +%s%3N) - start_ms)) ms"
+          NODE_PATH="$RUNNER_TEMP/playwright/node_modules" node --input-type=commonjs <<'NODE'
+          const assert = require("node:assert/strict");
+          const { chromium } = require("playwright");
+          const { join } = require("node:path");
+
+          const origin = process.env.PREVIEW_ORIGIN;
+          const name = "Synthetic Radar Foil";
+          const radar = [{
+            id: "synthetic-radar|foil",
+            scryfall_id: "synthetic-radar",
+            name,
+            set_code: "tst",
+            collector_number: "7",
+            finish: "foil",
+            foil: true,
+            plannedQty: 1,
+            entryTarget: 10,
+            currentPrice: null,
+          }];
+
+          async function exercise(browser, viewport, layout, trace) {
+            const context = await browser.newContext({ viewport, serviceWorkers: "block" });
+            try {
+              await context.route("**/*", route => new URL(route.request().url()).origin === origin
+                ? route.continue()
+                : route.abort());
+              await context.addInitScript(records => localStorage.setItem("radar", JSON.stringify(records)), radar);
+              if (trace) await context.tracing.start({ screenshots: true, snapshots: true });
+              const page = await context.newPage();
+              page.setDefaultTimeout(8000);
+              const errors = [];
+              page.on("pageerror", error => errors.push(error.message));
+              page.on("console", message => {
+                if (message.type() === "error") errors.push(message.text());
+              });
+              const started = performance.now();
+              const response = await page.goto(origin + "/#/radar", { waitUntil: "domcontentloaded" });
+              assert.equal(response.status(), 200);
+              await page.getByRole("heading", { name: "Radar", exact: true }).waitFor();
+              const grid = page.locator(layout).and(page.getByRole("region", { name: "Radar ideas" }));
+              const notes = grid.getByRole("button", { name: "No notes for " + name, exact: true });
+              await notes.waitFor();
+              const usable = performance.now();
+              await notes.focus();
+              assert.equal(await notes.evaluate(button => button === document.activeElement), true);
+              await page.keyboard.press("Enter");
+              const dialog = page.getByRole("dialog", { name });
+              await dialog.waitFor();
+              await dialog.getByText("TST #7 · Foil", { exact: true }).waitFor();
+              await page.keyboard.press("Escape");
+              await dialog.waitFor({ state: "hidden" });
+              assert.equal(await notes.evaluate(button => button === document.activeElement), true,
+                "Escape should return focus to the Notes button");
+              assert.deepEqual(errors, []);
+              console.log(viewport.width + "px ready in " + Math.round(usable - started)
+                + " ms; Radar assertions in " + Math.round(performance.now() - usable) + " ms");
+            } finally {
+              try {
+                if (trace) await context.tracing.stop({ path: join(process.env.RUNNER_TEMP, "radar-" + viewport.width + ".zip") });
+              } finally {
+                await context.close();
+              }
+            }
+          }
+
+          async function main() {
+            const launchStarted = performance.now();
+            const browser = await chromium.launch({ timeout: 20000 });
+            console.log("Chromium launched in " + Math.round(performance.now() - launchStarted) + " ms");
+            try {
+              for (const [width, height, layout] of [[390, 844, ".asset-list"], [1366, 768, ".ms-tabulator"]]) {
+                const viewport = { width, height };
+                try {
+                  await exercise(browser, viewport, layout, false);
+                } catch (error) {
+                  console.error(width + "px first attempt failed:", error);
+                  await exercise(browser, viewport, layout, true);
+                  throw new Error(width + "px passed only on retry");
+                }
+              }
+            } finally {
+              await browser.close();
+            }
+          }
+
+          main().catch(error => {
+            console.error(error);
+            process.exitCode = 1;
+          });
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: radar-pilot-${{ matrix.sample }}
+          path: |
+            ${{ runner.temp }}/manaspec-preview.log
+            ${{ runner.temp }}/radar-*.zip
+          retention-days: 7
+          if-no-files-found: ignore
