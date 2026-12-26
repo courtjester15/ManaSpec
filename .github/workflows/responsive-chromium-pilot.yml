@@ -39,7 +39,7 @@ jobs:
         run: |
           time npm install --prefix "$RUNNER_TEMP/playwright" --no-audit --no-fund --ignore-scripts playwright@1.58.2
           time "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps --only-shell chromium
-      - name: Measure loopback readiness and exercise Radar
+      - name: Measure loopback readiness and exercise Radar and Transactions
         working-directory: react-app
         run: |
           echo "Candidate $(git rev-parse HEAD)"
@@ -73,13 +73,97 @@ jobs:
             currentPrice: null,
           }];
 
+          async function assertFocused(locator, message) {
+            assert.equal(await locator.evaluate(element => element === document.activeElement), true, message);
+          }
+
+          async function exerciseBuy(page, viewport, layout) {
+            const radar = page.getByRole(layout, { name: "Radar ideas" });
+            const buy = radar.getByRole("button", { name: "Buy", exact: true });
+            const dialog = page.getByRole("dialog", { name: "Record buy", exact: true });
+            const quantity = dialog.getByLabel("Quantity", { exact: true });
+            const price = dialog.getByLabel("Purchase price per unit");
+            const account = page.getByRole("region", { name: "Account summary" });
+            const storageSnapshot = () => page.evaluate(() => ["cash", "specs", "transactions"]
+              .map(key => localStorage.getItem(key)));
+            const assertAmount = (surface, label, amount) => surface
+              .getByText(label, { exact: true }).locator("..").getByText(amount, { exact: true }).waitFor();
+
+            await assertAmount(account, "Cash", "$100.00");
+            const before = await storageSnapshot();
+            await buy.click();
+            await dialog.getByText("Single · TST #7 · Foil", { exact: true }).waitFor();
+            await assertFocused(price, "Record buy should focus the price input");
+            await page.keyboard.press("Shift+Tab");
+            await assertFocused(quantity, "Quantity should precede price in the tab order");
+            await page.keyboard.press("Tab");
+            await assertFocused(price, "Tab from quantity should return to price");
+
+            async function enterTrade() {
+              await quantity.fill("2");
+              await price.fill("4.50");
+              await dialog.getByText("Shipping, fees and order details", { exact: true }).click();
+              await dialog.getByLabel("Marketplace fee").fill("1.25");
+              await assertAmount(dialog, "Gross item total", "$9.00");
+              await assertAmount(dialog, "All-in purchase cost", "$10.25");
+              await assertAmount(dialog, "Cash after trade", "$89.75");
+            }
+
+            await enterTrade();
+            await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+            await dialog.waitFor({ state: "hidden" });
+            await assertFocused(buy, "Cancel should return focus to the Radar Buy button");
+            assert.deepEqual(await storageSnapshot(), before, "Cancel must leave cash, Positions and transactions untouched");
+
+            await buy.click();
+            assert.equal(await price.inputValue(), "", "Reopening a canceled buy should start with an empty price");
+            await enterTrade();
+            const confirm = dialog.getByRole("button", { name: "Confirm buy", exact: true });
+            await confirm.scrollIntoViewIfNeeded();
+            if (captureScreenshots) {
+              await page.screenshot({ path: join(process.env.RUNNER_TEMP, "radar-" + viewport.width + "-buy.png") });
+            }
+            await confirm.click();
+            await dialog.waitFor({ state: "hidden" });
+            await assertAmount(account, "Cash", "$89.75");
+
+            await page.getByRole("navigation", { name: "Main navigation" })
+              .getByRole("link", { name: "Transactions", exact: true }).click();
+            await page.getByRole("heading", { name: "Transactions", exact: true }).waitFor();
+            // Read the receipt after reload to verify that the recorded trade survived storage.
+            await page.reload({ waitUntil: "domcontentloaded" });
+            const ledger = page.getByRole(layout, { name: "Transactions ledger" });
+            const openReceipt = layout === "region"
+              ? ledger.getByRole("button", { name: "Open receipt for " + name, exact: true })
+              : ledger.getByRole("button", { name: "BUY", exact: true });
+            await openReceipt.click();
+            const receipt = page.getByRole("dialog", { name: "Transaction receipt" });
+            await receipt.getByText(name, { exact: true }).waitFor();
+            await receipt.getByText(/^TST #7 · Foil · /).waitFor();
+            await assertAmount(receipt, "Gross item total", "$9.00");
+            await assertAmount(receipt, "Marketplace fee", "$1.25");
+            await assertAmount(receipt, "All-in purchase cost", "$10.25");
+            if (captureScreenshots) {
+              await page.screenshot({ path: join(process.env.RUNNER_TEMP, "radar-" + viewport.width + "-receipt.png") });
+            }
+            await receipt.getByRole("button", { name: "Done", exact: true }).click();
+            await page.goBack();
+            assert.equal(new URL(page.url()).hash, "#/radar");
+            await buy.waitFor();
+            await assertAmount(account, "Cash", "$89.75");
+            console.log(viewport.width + "px buy: Tab order, Cancel, $10.25 receipt after reload, and Back passed");
+          }
+
           async function exercise(browser, viewport, layout, trace) {
             const context = await browser.newContext({ viewport, serviceWorkers: "block" });
             try {
               await context.route("**/*", route => new URL(route.request().url()).origin === origin
                 ? route.continue()
                 : route.abort());
-              await context.addInitScript(records => localStorage.setItem("radar", JSON.stringify(records)), radar);
+              await context.addInitScript(records => {
+                if (localStorage.getItem("radar") === null) localStorage.setItem("radar", JSON.stringify(records));
+                if (localStorage.getItem("cash") === null) localStorage.setItem("cash", "100");
+              }, radar);
               if (trace) await context.tracing.start({ screenshots: true, snapshots: true });
               const page = await context.newPage();
               page.setDefaultTimeout(8000);
@@ -125,9 +209,11 @@ jobs:
                 await page.setViewportSize({ width: 820, height: viewport.height });
                 await notesIn("region").waitFor();
               }
-              assert.deepEqual(errors, []);
               console.log(viewport.width + "px ready in " + Math.round(usable - started)
-                + " ms; Radar assertions in " + Math.round(performance.now() - usable) + " ms");
+                + " ms; Radar Notes assertions in " + Math.round(performance.now() - usable) + " ms");
+              if (viewport.width === 390) await page.setViewportSize(viewport);
+              if ([390, 1366].includes(viewport.width)) await exerciseBuy(page, viewport, layout);
+              assert.deepEqual(errors, []);
             } finally {
               try {
                 if (trace) await context.tracing.stop({ path: join(process.env.RUNNER_TEMP, "radar-" + viewport.width + ".zip") });
