@@ -1,6 +1,6 @@
 # React phone workflows candidate
 
-The [#31](https://github.com/courtjester15/ManaSpec/issues/31) slice builds on the market and exit workflow branch. At widths up to 820 CSS pixels, Radar, Positions, Signals, and Transactions use sortable, paginated lists. The same records, filters, and action handlers feed the desktop tables. Positions exposes trade and exit comparison actions beside Details. Transactions exposes Receipt. Radar and Positions name buttons open exact single card images, matching vanilla’s card-name action.
+The [#31](https://github.com/courtjester15/ManaSpec/issues/31) slice builds on the market and exit workflow branch. At widths up to 820 CSS pixels, Radar, Positions, Signals, and Transactions use sortable, paginated lists. The same records, filters, and action handlers feed the desktop tables. Positions exposes trade and exit comparison actions beside Details. Transactions exposes Receipt. Mobile Details and Receipt buttons announce the printing and finish, or the sealed product context, alongside the asset name. Radar and Positions name buttons open exact single card images, matching vanilla’s card-name action.
 
 Shared search and filter controls use consistent heights. Narrow screens get larger touch targets, wrapping names and values, visible price source and time in Radar and Positions, and detail dialogs sized to the dynamic viewport. The width cutoff keeps the tablet target in the list layout and both requested desktop targets in the table layout.
 

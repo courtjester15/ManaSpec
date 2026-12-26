@@ -134,7 +134,7 @@ jobs:
             await page.reload({ waitUntil: "domcontentloaded" });
             const ledger = page.getByRole(layout, { name: "Transactions ledger" });
             const openReceipt = layout === "region"
-              ? ledger.getByRole("button", { name: "Open receipt for " + name, exact: true })
+              ? ledger.getByRole("button", { name: "Open receipt for " + name + ", TST #7 · Foil", exact: true })
               : ledger.getByRole("button", { name: "BUY", exact: true });
             await openReceipt.click();
             const receipt = page.getByRole("dialog", { name: "Transaction receipt" });
@@ -201,7 +201,7 @@ jobs:
             await page.getByLabel("Transaction type").selectOption("SELL");
             const ledger = page.getByRole(layout, { name: "Transactions ledger" });
             const openReceipt = layout === "region"
-              ? ledger.getByRole("button", { name: "Open receipt for " + name, exact: true })
+              ? ledger.getByRole("button", { name: "Open receipt for " + name + ", TST #7 · Foil", exact: true })
               : ledger.getByRole("button", { name: "SELL", exact: true });
             await openReceipt.click();
             const receipt = page.getByRole("dialog", { name: "Transaction receipt" });
@@ -221,6 +221,29 @@ jobs:
             await dialog.waitFor({ state: "hidden" });
             await assertFocused(sell, "Cancel should return focus to the Positions Sell button");
             console.log(viewport.width + "px sale: oversell rejected, $6.80 net, $1.67 realized, $5.12 basis after reload");
+          }
+
+          async function exerciseExactDetails(page) {
+            const foil = radar[0];
+            const nonfoil = { ...foil, id: "synthetic-radar|nonfoil", finish: "nonfoil", foil: false };
+            await page.goto(origin + "/#/radar");
+            await page.evaluate(records => localStorage.setItem("radar", JSON.stringify(records)), [foil, nonfoil]);
+            await page.reload();
+
+            const list = page.getByRole("region", { name: "Radar ideas" });
+            for (const finish of ["Foil", "Nonfoil"]) {
+              const context = "TST #7 · " + finish;
+              const details = list.getByRole("button", { name: "Open details for " + name + ", " + context, exact: true });
+              await details.focus();
+              await assertFocused(details, "The " + finish + " Details button should receive focus");
+              await page.keyboard.press("Enter");
+              const dialog = page.getByRole("dialog", { name, exact: true });
+              await dialog.getByText(context, { exact: true }).waitFor();
+              await page.keyboard.press("Escape");
+              await dialog.waitFor({ state: "hidden" });
+              await assertFocused(details, "Focus should return to the " + finish + " Details button");
+            }
+            console.log("390px exact Details: foil and nonfoil distinguished and opened by keyboard");
           }
 
           async function exercise(browser, viewport, layout, trace) {
@@ -285,6 +308,7 @@ jobs:
                 await exerciseBuy(page, viewport, layout);
                 await exerciseSale(page, viewport, layout);
               }
+              if (viewport.width === 390) await exerciseExactDetails(page);
               assert.deepEqual(errors, []);
             } finally {
               try {

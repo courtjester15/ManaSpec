@@ -74,7 +74,7 @@ function AssetList({
         {referenceColumn && <p className="asset-list-context">{referenceColumn.title(item)}</p>}
         <div className="asset-list-actions">
           {actionLabel && (!canOpen || canOpen(item)) && <button type="button" onClick={() => onRowClick(item)}
-            aria-label={`Open ${actionLabel.toLowerCase()} for ${item.name}`}>{actionLabel}</button>}
+            aria-label={`Open ${actionLabel.toLowerCase()} for ${item.name}, ${assetContextLabel(item)}`}>{actionLabel}</button>}
           {primaryControls.map(column => <div key={column.key}>{cellValue(column, item)}</div>)}
         </div>
         {manage && <details className="asset-list-manage"><summary>Manage position</summary>{cellValue(manage, item)}</details>}
