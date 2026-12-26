@@ -44,7 +44,6 @@ jobs:
       - name: Render synthetic React workflows
         working-directory: react-app
         run: node tools/check-sprint-render.mjs
-          node tools/check-sprint-render.mjs
       - name: Vanilla compatibility and rollback syntax
         run: |
           node tools/validate-storage-boundary.js
