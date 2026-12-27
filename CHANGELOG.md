@@ -6,6 +6,10 @@ This file is intentionally higher level than Git history. Add user-visible workf
 
 ## Unreleased
 
+### Fixed — 2026-12-26
+
+- The hosted React candidate reopens saved routes such as Radar and Positions when the host is unreachable.
+
 ### Added — 2026-12-03
 
 - The hosted React candidate can cache its own app files for offline launch, display saved portfolio data and accept same-device plans and notes. Confirming trades and running price audits require a connection.

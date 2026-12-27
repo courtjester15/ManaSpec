@@ -1,4 +1,4 @@
-const BUILD = {"version":"a3790c315944ca17e430","assets":["assets/PriceHistory-M9jnXtq8.js","assets/images/apple-touch-icon.png","assets/images/favicon-192.png","assets/images/favicon-32.png","assets/images/favicon-512.png","assets/images/favicon.ico","assets/index-DCONBVe6.js","assets/index-pS67vj71.css","assets/manaspec-mark-C1H8lgsP.png","assets/sealed-catalog-dPJfWl6u.js"]};
+const BUILD = {"version":"daf61db4b334964c7177","assets":["assets/PriceHistory-M9jnXtq8.js","assets/images/apple-touch-icon.png","assets/images/favicon-192.png","assets/images/favicon-32.png","assets/images/favicon-512.png","assets/images/favicon.ico","assets/index-DCONBVe6.js","assets/index-pS67vj71.css","assets/manaspec-mark-C1H8lgsP.png","assets/sealed-catalog-dPJfWl6u.js"]};
 /* global BUILD */
 const scope = new URL(self.registration.scope);
 const cachePrefix = `manaspec-shell:${scope.href}:`;
@@ -28,7 +28,9 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
   const request = event.request;
   if (request.method !== "GET") return;
-  if (request.mode === "navigate" && (request.url === scope.href || request.url === entry)) {
+  // Hash routes share the same entry document.
+  const documentUrl = request.mode === "navigate" ? request.url.split("#", 1)[0] : null;
+  if (documentUrl === scope.href || documentUrl === entry) {
     // Online navigation can load an updated release or rollback.
     event.respondWith(fetch(request, { cache: "no-store", signal: AbortSignal.timeout(4000) }).catch(async error => {
       const cached = await (await caches.open(cacheName)).match(entry);

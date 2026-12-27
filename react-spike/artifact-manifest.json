@@ -75,8 +75,8 @@
       "sha256": "8a84b2ead18d6f768221700e79f91943f6bb17cdee86c453f91285cfafcfebcb"
     },
     "offline-worker.js": {
-      "bytes": 2043,
-      "sha256": "14e20889ede191bd13ddea76ddd7bd26be019c113103194554364d8fbc26480d"
+      "bytes": 2147,
+      "sha256": "2fefe0bf8fb97600abdca9d8efdedef2d2328cd53bee344cc84681f1f2c1abd4"
     }
   }
 }

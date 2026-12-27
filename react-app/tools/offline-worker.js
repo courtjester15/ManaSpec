@@ -27,7 +27,9 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
   const request = event.request;
   if (request.method !== "GET") return;
-  if (request.mode === "navigate" && (request.url === scope.href || request.url === entry)) {
+  // Hash routes share the same entry document.
+  const documentUrl = request.mode === "navigate" ? request.url.split("#", 1)[0] : null;
+  if (documentUrl === scope.href || documentUrl === entry) {
     // Online navigation can load an updated release or rollback.
     event.respondWith(fetch(request, { cache: "no-store", signal: AbortSignal.timeout(4000) }).catch(async error => {
       const cached = await (await caches.open(cacheName)).match(entry);

@@ -86,13 +86,15 @@ test("worker opens the cached entry and lazy modules while offline and leaves no
   assert.equal(await worker.dispatch("fetch", { method: "GET", url: scope, mode: "navigate" }), online);
   worker.setDisconnected(true);
   const cachedEntry = worker.entries.get(scope + "index.html");
-  for (const url of [scope, scope + "index.html"]) {
+  for (const url of [scope, scope + "index.html", scope + "#/radar", scope + "index.html#/positions"]) {
     assert.equal(await worker.dispatch("fetch", { method: "GET", url, mode: "navigate" }), cachedEntry);
   }
   assert.equal(await worker.dispatch("fetch", { method: "GET", url: scope + build.assets[1], mode: "cors" }), worker.entries.get(scope + build.assets[1]));
   for (const url of [
     "https://api.scryfall.com/cards/search?q=Black+Lotus",
     "https://example.test/ManaSpec/recovery/",
+    scope + "notes.html#/radar",
+    scope + "?mode=recovery#/positions",
     scope + "app-shell.webmanifest",
     scope + "portfolio-backup.json",
     scope + "assets/private.html",
