@@ -39,7 +39,7 @@ jobs:
         run: |
           time npm install --prefix "$RUNNER_TEMP/playwright" --no-audit --no-fund --ignore-scripts playwright@1.58.2
           time "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps --only-shell chromium
-      - name: Measure loopback readiness and exercise Radar, trades and saved search
+      - name: Measure loopback readiness and exercise Radar, trades and search
         working-directory: react-app
         run: |
           echo "Candidate $(git rev-parse HEAD)"
@@ -298,6 +298,7 @@ jobs:
           }
 
           async function exerciseDiscovery(page, viewport, layout, expectedConsoleErrors) {
+            await page.goto(origin + "/#/radar", { waitUntil: "domcontentloaded" });
             const panel = page.locator(".workspace-discovery-panel");
             const search = panel.getByRole("searchbox", { name: "Search / Add Candidate" });
             const submit = panel.getByRole("button", { name: "Search", exact: true });
