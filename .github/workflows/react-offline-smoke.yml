@@ -1,0 +1,182 @@
+name: Synthetic Pages offline smoke
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/react-offline-smoke.yml"
+      - "react-app/**"
+      - "react-spike/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install the pinned Chromium pilot
+        run: |
+          npm install --prefix "$RUNNER_TEMP/playwright" --no-audit --no-fund --ignore-scripts playwright@1.58.2
+          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+      - name: Reopen a saved Pages workspace with the host stopped
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { spawn } from "node:child_process";
+          import { once } from "node:events";
+          import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+          import { createRequire } from "node:module";
+          import { join } from "node:path";
+          import { setTimeout as delay } from "node:timers/promises";
+
+          const require = createRequire(import.meta.url);
+          const { chromium } = require(join(process.env.RUNNER_TEMP, "playwright/node_modules/playwright"));
+          const root = await mkdtemp(join(process.env.RUNNER_TEMP, "manaspec-offline-"));
+          const origin = "http://127.0.0.1:4173";
+          const scope = origin + "/ManaSpec/react-spike/";
+          const workerUrl = scope + "offline-worker.js";
+          const asset = {
+            id: "offline-printing|foil",
+            scryfall_id: "offline-printing",
+            name: "Synthetic Offline Foil",
+            set_code: "tst",
+            collector_number: "7",
+            finish: "foil",
+            foil: true,
+            plannedQty: 1,
+            entryTarget: 10,
+            currentPrice: null,
+          };
+          const viewportSizes = [
+            { width: 390, height: 844 },
+            { width: 1366, height: 768 },
+            { width: 1920, height: 1080 },
+          ];
+          let server;
+
+          async function startHost() {
+            server = spawn("python3", ["-m", "http.server", "4173", "--bind", "127.0.0.1", "--directory", root], {
+              stdio: "ignore",
+            });
+            const started = performance.now();
+            for (let attempt = 0; attempt < 40; attempt++) {
+              const response = await fetch(scope, { signal: AbortSignal.timeout(500) }).catch(() => null);
+              if (response?.ok) {
+                await response.text();
+                console.log("Loopback ready in " + Math.round(performance.now() - started) + " ms");
+                return;
+              }
+              await delay(100);
+            }
+            throw new Error("The isolated Pages host did not respond");
+          }
+
+          async function stopHost() {
+            if (!server || server.exitCode !== null || server.signalCode !== null) return;
+            const exited = once(server, "exit");
+            server.kill();
+            await exited;
+          }
+
+          async function financialState(page) {
+            return page.evaluate(() => ({
+              cash: localStorage.getItem("cash"),
+              holdings: JSON.parse(localStorage.getItem("specs") || "[]"),
+              trades: JSON.parse(localStorage.getItem("transactions") || "[]"),
+            }));
+          }
+
+          let browser;
+          try {
+            await mkdir(join(root, "ManaSpec"));
+            await cp("react-spike", join(root, "ManaSpec", "react-spike"), { recursive: true });
+            const launchStarted = performance.now();
+            browser = await chromium.launch();
+            console.log("Chromium launched in " + Math.round(performance.now() - launchStarted) + " ms");
+
+            for (const viewport of viewportSizes) {
+              await startHost();
+              const context = await browser.newContext({ viewport });
+              context.setDefaultTimeout(12_000);
+              const errors = [];
+              try {
+                await context.route(/^https?:\/\/(?!127\.0\.0\.1:4173\/)/, route => route.abort());
+                const page = await context.newPage();
+                page.on("pageerror", error => errors.push(error.message));
+                await page.goto(scope + "#/admin");
+                await page.getByText("Offline launch: Ready on this device.", { exact: true }).waitFor();
+                assert.equal(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL), workerUrl);
+                await page.evaluate(record => {
+                  localStorage.setItem("radar", JSON.stringify([record]));
+                  localStorage.setItem("cash", "100");
+                }, asset);
+                await page.close();
+
+                await stopHost();
+                await assert.rejects(fetch(scope, { signal: AbortSignal.timeout(500) }));
+                await context.setOffline(true);
+                const reopened = await context.newPage();
+                reopened.on("pageerror", error => errors.push(error.message));
+                const response = await reopened.goto(scope + "#/radar");
+                assert.equal(response?.status(), 200);
+                assert.equal(response.fromServiceWorker(), true);
+                const offline = reopened.getByText("Offline · this browser’s saved data", { exact: true });
+                await offline.waitFor();
+                const details = reopened.getByRole("button", {
+                  name: "Open details for " + asset.name + ", TST #7 · Foil",
+                  exact: true,
+                });
+                await details.click();
+                let detail = reopened.getByRole("dialog", { name: asset.name, exact: true });
+                await detail.getByText("Unpriced", { exact: true }).waitFor();
+                const note = "Synthetic note saved while disconnected";
+                await detail.getByPlaceholder("Add note", { exact: true }).fill(note);
+                await detail.getByRole("button", { name: "Add Note", exact: true }).click();
+                await detail.getByText(note, { exact: true }).waitFor();
+                await reopened.reload();
+                await offline.waitFor();
+                await details.click();
+                detail = reopened.getByRole("dialog", { name: asset.name, exact: true });
+                await detail.getByText(note, { exact: true }).waitFor();
+
+                await detail.getByRole("button", { name: "Record buy", exact: true }).click();
+                const trade = reopened.getByRole("dialog", { name: "Record buy", exact: true });
+                const price = trade.getByLabel("Purchase price per unit");
+                await price.fill("5.25");
+                await trade.getByText(/Financial changes are saved only when connected/).waitFor();
+                const confirm = trade.getByRole("button", { name: "Confirm buy", exact: true });
+                assert.equal(await confirm.isDisabled(), true);
+                assert.deepEqual(await financialState(reopened), { cash: "100", holdings: [], trades: [] });
+
+                await startHost();
+                await context.setOffline(false);
+                await offline.waitFor({ state: "hidden" });
+                assert.equal(await price.inputValue(), "5.25");
+                assert.deepEqual(await financialState(reopened), { cash: "100", holdings: [], trades: [] });
+                await confirm.click();
+                await trade.waitFor({ state: "hidden" });
+                const saved = await financialState(reopened);
+                assert.equal(saved.cash, "94.75");
+                assert.equal(saved.trades.length, 1);
+                assert.equal(saved.holdings.length, 1);
+                assert.equal(saved.holdings[0].finish, "foil");
+                assert.equal(saved.holdings[0].scryfall_id, asset.scryfall_id);
+                assert.deepEqual(errors, []);
+                console.log(viewport.width + "x" + viewport.height + ": worker cold reopen, offline note reload, and explicit reconnect buy passed");
+              } finally {
+                await context.close();
+                await stopHost();
+              }
+            }
+          } finally {
+            await browser?.close();
+            await stopHost();
+            await rm(root, { recursive: true, force: true });
+          }
+          JS
