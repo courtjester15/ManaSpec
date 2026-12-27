@@ -39,7 +39,7 @@ jobs:
         run: |
           time npm install --prefix "$RUNNER_TEMP/playwright" --no-audit --no-fund --ignore-scripts playwright@1.58.2
           time "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps --only-shell chromium
-      - name: Measure loopback readiness and exercise Radar, trades and search
+      - name: Measure loopback readiness and exercise Radar plans, trades and search
         working-directory: react-app
         run: |
           echo "Candidate $(git rev-parse HEAD)"
@@ -297,7 +297,7 @@ jobs:
             console.log(viewport.width + "px saved search: empty-state recovery, foil/nonfoil, unknown quote, keyboard selection and Back passed");
           }
 
-          async function exerciseDiscovery(page, viewport, layout, expectedConsoleErrors) {
+          async function exerciseDiscoveryAndPlan(page, viewport, layout, expectedConsoleErrors) {
             await page.goto(origin + "/#/radar", { waitUntil: "domcontentloaded" });
             const panel = page.locator(".workspace-discovery-panel");
             const search = panel.getByRole("searchbox", { name: "Search / Add Candidate" });
@@ -339,11 +339,56 @@ jobs:
             await result.press("Enter");
             const single = page.getByRole("dialog", { name: "Add exact printing" });
             await single.getByText("Synthetic Test Set · #42", { exact: true }).waitFor();
+            const thesis = "Synthetic thesis: review reprint risk before buying.";
+            const tradeState = () => page.evaluate(() => ["cash", "specs", "transactions"]
+              .map(key => localStorage.getItem(key)));
+            const beforeWatch = await tradeState();
             await single.getByLabel("Finish").selectOption("foil");
+            await single.getByLabel("Planned quantity").fill("2");
+            await single.getByLabel("Entry target").fill("5.00");
+            await single.getByLabel("Why are you watching? (optional)", { exact: true }).fill(thesis);
             await single.getByRole("button", { name: "Watch on Radar", exact: true }).click();
             await single.waitFor({ state: "hidden" });
             const radarTable = page.getByRole(layout, { name: "Radar ideas" });
-            await radarTable.getByText(printing.name, { exact: true }).waitFor();
+            const notes = radarTable.getByRole("button", { name: "1 notes for " + printing.name, exact: true });
+            const firstSpec = page.getByRole("dialog", { name: printing.name, exact: true });
+            await notes.press("Enter");
+            await firstSpec.getByText("TST #42 · Foil", { exact: true }).waitFor();
+            await firstSpec.getByText(thesis, { exact: true }).waitFor();
+            assert.equal(await firstSpec.getByLabel("Entry", { exact: true }).inputValue(), "5");
+
+            const evidence = firstSpec.getByRole("region", { name: "Market evidence" });
+            const unknownReference = evidence.getByText("Scryfall reference: Unavailable · Observation time unknown.", { exact: true });
+            await unknownReference.waitFor();
+            await evidence.getByRole("button", { name: "Add observation" }).click();
+            const observation = page.getByRole("dialog", { name: "Save market evidence", exact: true });
+            const source = "Synthetic exact-foil listing";
+            const sourceUrl = "https://example.com/synthetic-foil-42";
+            await observation.getByLabel("Source", { exact: true }).fill(source);
+            await observation.getByLabel("Observed date and time").fill("2025-01-18T12:00");
+            await observation.getByLabel("Market price (USD)").fill("7.25");
+            await observation.getByLabel("Source URL").fill(sourceUrl);
+            await observation.getByRole("button", { name: "Save evidence", exact: true }).click();
+            await observation.waitFor({ state: "hidden" });
+
+            await page.reload({ waitUntil: "domcontentloaded" });
+            await notes.press("Enter");
+            await firstSpec.getByText("TST #42 · Foil", { exact: true }).waitFor();
+            await firstSpec.getByText(thesis, { exact: true }).waitFor();
+            assert.equal(await firstSpec.getByLabel("Entry", { exact: true }).inputValue(), "5");
+            await evidence.getByText("$7.25", { exact: true }).waitFor();
+            await evidence.getByText(/Synthetic exact-foil listing · .* · Stale · \d+d old · Manually entered/).waitFor();
+            assert.equal(await evidence.getByRole("link", { name: "Open observation source" }).getAttribute("href"), sourceUrl);
+            await unknownReference.waitFor();
+            assert.deepEqual(await tradeState(), beforeWatch, "Watching and researching must leave cash, Positions and trades untouched");
+            if (captureScreenshots) {
+              await evidence.getByRole("heading", { name: "Market evidence" }).scrollIntoViewIfNeeded();
+              await page.screenshot({ path: join(process.env.RUNNER_TEMP, "radar-" + viewport.width + "-first-spec.png") });
+            }
+            await page.keyboard.press("Escape");
+            await firstSpec.waitFor({ state: "hidden" });
+            await assertFocused(notes, "Escape should return focus to the exact printing's Notes button");
+            console.log(viewport.width + "px first spec: exact foil, entry target, thesis and stale manual evidence survived reload; no trade recorded");
 
             await panel.getByRole("group", { name: "Search asset type" })
               .getByRole("button", { name: "Sealed", exact: true }).click();
@@ -406,6 +451,8 @@ jobs:
             }));
             const savedSingle = saved.singles.find(row => row.scryfall_id === printing.id);
             assert.equal(savedSingle?.finish, "foil");
+            assert.equal(savedSingle?.plannedQty, 2);
+            assert.equal(savedSingle?.entryTarget, 5);
             assert.equal(savedSingle?.currentPrice, null);
             assert.equal(saved.sealed[0]?.id, "sealed:" + uuid);
             assert.equal(saved.sealed[0]?.currentPrice, null);
@@ -479,7 +526,7 @@ jobs:
               }
               if (viewport.width === 390) await exerciseExactDetails(page);
               if ([390, 1366].includes(viewport.width)) await exerciseSavedSearch(page, viewport);
-              if ([390, 1366].includes(viewport.width)) await exerciseDiscovery(page, viewport, layout, expectedConsoleErrors);
+              if ([390, 1366].includes(viewport.width)) await exerciseDiscoveryAndPlan(page, viewport, layout, expectedConsoleErrors);
               assert.deepEqual(errors, []);
             } finally {
               try {
