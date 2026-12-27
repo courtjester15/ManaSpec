@@ -16,10 +16,10 @@ button.workspace-metric:hover,button.workspace-metric:focus-visible { border-col
 .workspace-context.radar-context { height: auto; min-height: 0; grid-template-columns: minmax(340px,2fr) repeat(3,minmax(0,1fr)); }
 .workspace-discovery { min-width: 0; }
 .workspace-discovery .search-panel { margin: 0; height: auto; min-height: 100%; padding: 8px; }
-.workspace-discovery .search-panel form { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 6px; }
-.workspace-discovery .search-panel form > .workspace-scope { grid-column: 1/-1; width: max-content; margin: 0; }
-.workspace-discovery label { display: block; min-width: 0; margin: 0; }
-.workspace-discovery input { width: 100%; min-width: 0; margin: 0; height: var(--workspace-control-h); box-sizing: border-box; }
+.workspace-discovery .search-panel > form { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 6px; }
+.workspace-discovery .search-panel > form > .workspace-scope { grid-column: 1/-1; width: max-content; margin: 0; }
+.workspace-discovery .search-panel > form > label { display: block; min-width: 0; margin: 0; }
+.workspace-discovery .search-panel > form input { width: 100%; min-width: 0; margin: 0; height: var(--workspace-control-h); box-sizing: border-box; }
 .workspace-discovery .search-submit { height: var(--workspace-control-h); min-height: var(--workspace-control-h); margin: 0; }
 .workspace-toolbar { margin-bottom: 8px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); min-width: 0; }
 .workspace-toolbar > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0 0 6px; }

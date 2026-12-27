@@ -371,6 +371,12 @@ jobs:
             const sealed = page.getByRole("dialog", { name: "Add exact sealed product" });
             await sealed.getByText("MTGJSON " + uuid, { exact: false }).waitFor();
             await sealed.getByText(/This product starts unpriced/).waitFor();
+            const addBody = sealed.locator(".react-modal-body");
+            assert.ok(await addBody.evaluate(element => element.scrollWidth <= element.clientWidth + 1),
+              "Sealed confirmation has horizontal overflow");
+            if (captureScreenshots) {
+              await page.screenshot({ path: join(process.env.RUNNER_TEMP, "radar-" + viewport.width + "-sealed-confirmation.png") });
+            }
             await sealed.getByRole("button", { name: "Watch on Radar", exact: true }).click();
             await sealed.waitFor({ state: "hidden" });
             const details = radarTable.getByRole("button", { name: new RegExp("^Open details for " + longName) });
