@@ -112,6 +112,15 @@ jobs:
                 await page.goto(scope + "#/admin");
                 await page.getByText("Offline launch: Ready on this device.", { exact: true }).waitFor();
                 assert.equal(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL), workerUrl);
+                const worker = context.serviceWorkers().find(item => item.url() === workerUrl);
+                assert.ok(worker);
+                assert.ok(await worker.evaluate(async url => Boolean(await caches.match(url)), scope + "index.html"));
+                await worker.evaluate(() => {
+                  self.testNavigations = [];
+                  self.addEventListener("fetch", event => {
+                    if (event.request.mode === "navigate") self.testNavigations.push(event.request.url);
+                  });
+                });
                 await page.evaluate(record => {
                   localStorage.setItem("radar", JSON.stringify([record]));
                   localStorage.setItem("cash", "100");
@@ -120,10 +129,12 @@ jobs:
 
                 await stopHost();
                 await assert.rejects(fetch(scope, { signal: AbortSignal.timeout(500) }));
-                await context.setOffline(true);
                 const reopened = await context.newPage();
                 reopened.on("pageerror", error => errors.push(error.message));
-                const response = await reopened.goto(scope + "#/radar");
+                const response = await reopened.goto(scope + "#/radar").catch(async error => {
+                  console.error("Service worker navigation URLs:", await worker.evaluate(() => self.testNavigations));
+                  throw error;
+                });
                 assert.equal(response?.status(), 200);
                 assert.equal(response.fromServiceWorker(), true);
                 const offline = reopened.getByText("Offline · this browser’s saved data", { exact: true });
@@ -155,7 +166,7 @@ jobs:
                 assert.deepEqual(await financialState(reopened), { cash: "100", holdings: [], trades: [] });
 
                 await startHost();
-                await context.setOffline(false);
+                await trade.getByRole("button", { name: "Retry connection", exact: true }).click();
                 await offline.waitFor({ state: "hidden" });
                 assert.equal(await price.inputValue(), "5.25");
                 assert.deepEqual(await financialState(reopened), { cash: "100", holdings: [], trades: [] });
