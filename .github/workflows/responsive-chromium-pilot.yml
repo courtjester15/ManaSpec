@@ -379,7 +379,8 @@ jobs:
             }
             await sealed.getByRole("button", { name: "Watch on Radar", exact: true }).click();
             await sealed.waitFor({ state: "hidden" });
-            const details = radarTable.getByRole("button", { name: new RegExp("^Open details for " + longName) });
+            const details = radarTable.getByRole("button", { name: "Open details for " + longName + ", SLD · box set", exact: true })
+              .filter({ hasText: layout === "region" ? /^Details$/ : longName });
             await details.press("Enter");
             const detail = page.getByRole("dialog", { name: longName, exact: true });
             await detail.getByText("Exact MTGJSON product · " + uuid, { exact: true }).waitFor();
