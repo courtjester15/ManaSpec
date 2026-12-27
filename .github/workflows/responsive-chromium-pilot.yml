@@ -297,6 +297,110 @@ jobs:
             console.log(viewport.width + "px saved search: empty-state recovery, foil/nonfoil, unknown quote, keyboard selection and Back passed");
           }
 
+          async function exerciseDiscovery(page, viewport, layout, expectedConsoleErrors) {
+            const panel = page.locator(".workspace-discovery-panel");
+            const search = panel.getByRole("searchbox", { name: "Search / Add Candidate" });
+            const submit = panel.getByRole("button", { name: "Search", exact: true });
+            const results = panel.locator(".search-results");
+            const status = panel.getByRole("status");
+            const requestUrl = new URL("https://api.scryfall.com/cards/search");
+            requestUrl.search = "q=" + encodeURIComponent("set:TST number:42 game:paper")
+              + "&unique=prints&order=name";
+            const printing = {
+              id: "86da63c0-c6a8-45ed-bb9b-b8df06199ea1",
+              name: "Synthetic Discovery Printing",
+              set: "tst", set_name: "Synthetic Test Set", collector_number: "42",
+              finishes: ["nonfoil", "foil"], prices: { usd: "2.25", usd_foil: null },
+            };
+            const unavailable = "Synthetic Scryfall outage. Submit Search again.";
+            let requests = 0;
+            await page.route(url => url.href === requestUrl.href, route => {
+              requests += 1;
+              const failed = requests === 1;
+              if (failed) expectedConsoleErrors.add(requestUrl.href);
+              return route.fulfill({
+                status: failed ? 503 : 200,
+                headers: { "access-control-allow-origin": origin },
+                json: failed ? { object: "error", details: unavailable } : { data: [printing] },
+              });
+            });
+
+            await search.fill("TST 42");
+            await submit.click();
+            await status.getByText(unavailable, { exact: true }).waitFor();
+            await results.waitFor({ state: "hidden" });
+            assert.equal(await search.inputValue(), "TST 42");
+            await submit.click();
+            const result = results.getByRole("button", { name: /Synthetic Discovery Printing/ });
+            await result.getByText(/TST #42/).waitFor();
+            assert.equal(requests, 2);
+            await status.waitFor({ state: "hidden" });
+            await result.press("Enter");
+            const single = page.getByRole("dialog", { name: "Add exact printing" });
+            await single.getByText("Synthetic Test Set · #42", { exact: true }).waitFor();
+            await single.getByLabel("Finish").selectOption("foil");
+            await single.getByRole("button", { name: "Watch on Radar", exact: true }).click();
+            await single.waitFor({ state: "hidden" });
+            const radarTable = page.getByRole(layout, { name: "Radar ideas" });
+            await radarTable.getByText(printing.name, { exact: true }).waitFor();
+
+            await panel.getByRole("group", { name: "Search asset type" })
+              .getByRole("button", { name: "Sealed", exact: true }).click();
+            await search.fill("no matching synthetic sealed product");
+            await submit.click();
+            await status.getByText("No matching paper singles or sealed products found.", { exact: true }).waitFor();
+            await results.waitFor({ state: "hidden" });
+
+            const longName = "Secret Lair Drop Secret Lair x Dungeons and Dragons Death is in the Eyes of the Beholder II Rainbow Foil";
+            const uuid = "0762ea49-3134-58f6-a193-70f8f2bf7867";
+            await search.fill(longName);
+            await submit.click();
+            const longResult = results.getByRole("button", { name: new RegExp(longName) });
+            const label = longResult.getByText(longName, { exact: true });
+            await label.waitFor();
+            const resultBounds = await longResult.boundingBox();
+            assert.ok(resultBounds && resultBounds.x >= -1 && resultBounds.x + resultBounds.width <= viewport.width + 1,
+              "Long sealed result extends beyond the viewport: " + JSON.stringify(resultBounds));
+            assert.ok(await label.evaluate(element => element.scrollWidth <= element.clientWidth + 1),
+              "Long sealed result name is clipped");
+            if (captureScreenshots) {
+              await page.screenshot({ path: join(process.env.RUNNER_TEMP, "radar-" + viewport.width + "-discovery.png") });
+            }
+            await longResult.press("Enter");
+            const sealed = page.getByRole("dialog", { name: "Add exact sealed product" });
+            await sealed.getByText("MTGJSON " + uuid, { exact: false }).waitFor();
+            await sealed.getByText(/This product starts unpriced/).waitFor();
+            await sealed.getByRole("button", { name: "Watch on Radar", exact: true }).click();
+            await sealed.waitFor({ state: "hidden" });
+            const details = radarTable.getByRole("button", { name: new RegExp("^Open details for " + longName) });
+            await details.press("Enter");
+            const detail = page.getByRole("dialog", { name: longName, exact: true });
+            await detail.getByText("Exact MTGJSON product · " + uuid, { exact: true }).waitFor();
+            await detail.getByText("Unpriced", { exact: true }).waitFor();
+            const dialogBounds = await detail.boundingBox();
+            assert.ok(dialogBounds && dialogBounds.x >= -1 && dialogBounds.y >= -1
+              && dialogBounds.x + dialogBounds.width <= viewport.width + 1
+              && dialogBounds.y + dialogBounds.height <= viewport.height + 1,
+            "Long sealed detail extends beyond the viewport: " + JSON.stringify(dialogBounds));
+            if (captureScreenshots) {
+              await page.screenshot({ path: join(process.env.RUNNER_TEMP, "radar-" + viewport.width + "-sealed-detail.png") });
+            }
+            await page.keyboard.press("Escape");
+            await detail.waitFor({ state: "hidden" });
+            await page.reload({ waitUntil: "domcontentloaded" });
+            await radarTable.getByText(longName, { exact: true }).waitFor();
+            const saved = await page.evaluate(() => ({
+              singles: JSON.parse(localStorage.getItem("radar")),
+              sealed: JSON.parse(localStorage.getItem("sealedRadar")),
+            }));
+            const savedSingle = saved.singles.find(row => row.scryfall_id === printing.id);
+            assert.equal(savedSingle?.finish, "foil");
+            assert.equal(savedSingle?.currentPrice, null);
+            assert.equal(saved.sealed[0]?.id, "sealed:" + uuid);
+            assert.equal(saved.sealed[0]?.currentPrice, null);
+            console.log(viewport.width + "px discovery: Scryfall 503/retry, unpriced exact foil, sealed empty recovery, long product geometry and exact UUID reload passed");
+          }
+
           async function exercise(browser, viewport, layout, trace) {
             const context = await browser.newContext({ viewport, serviceWorkers: "block" });
             try {
@@ -311,9 +415,12 @@ jobs:
               const page = await context.newPage();
               page.setDefaultTimeout(8000);
               const errors = [];
+              const expectedConsoleErrors = new Set();
               page.on("pageerror", error => errors.push(error.message));
               page.on("console", message => {
-                if (message.type() === "error") errors.push(message.text());
+                if (message.type() !== "error") return;
+                if (message.text().includes("503") && expectedConsoleErrors.delete(message.location().url)) return;
+                errors.push(message.text());
               });
               const started = performance.now();
               const response = await page.goto(origin + "/#/radar", { waitUntil: "domcontentloaded" });
@@ -361,6 +468,7 @@ jobs:
               }
               if (viewport.width === 390) await exerciseExactDetails(page);
               if ([390, 1366].includes(viewport.width)) await exerciseSavedSearch(page, viewport);
+              if ([390, 1366].includes(viewport.width)) await exerciseDiscovery(page, viewport, layout, expectedConsoleErrors);
               assert.deepEqual(errors, []);
             } finally {
               try {
