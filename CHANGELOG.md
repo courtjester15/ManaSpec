@@ -6,6 +6,10 @@ This file is intentionally higher level than Git history. Add user-visible workf
 
 ## Unreleased
 
+### Fixed — 2026-12-26
+
+- Wrapped long names in React Radar discovery results and asset detail headings so sealed products can be read at phone widths.
+
 ### Changed — 2026-12-01
 
 - Added phone and small-tablet lists for React Radar, Positions, Signals, and Transactions, with sortable summaries and direct actions. Aligned shared controls and increased touch targets.

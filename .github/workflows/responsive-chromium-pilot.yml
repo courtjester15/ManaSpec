@@ -378,6 +378,9 @@ jobs:
             const detail = page.getByRole("dialog", { name: longName, exact: true });
             await detail.getByText("Exact MTGJSON product · " + uuid, { exact: true }).waitFor();
             await detail.getByText("Unpriced", { exact: true }).waitFor();
+            const heading = detail.getByRole("heading", { name: longName, exact: true });
+            assert.ok(await heading.evaluate(element => element.scrollWidth <= element.clientWidth + 1),
+              "Long sealed detail heading is clipped");
             const dialogBounds = await detail.boundingBox();
             assert.ok(dialogBounds && dialogBounds.x >= -1 && dialogBounds.y >= -1
               && dialogBounds.x + dialogBounds.width <= viewport.width + 1

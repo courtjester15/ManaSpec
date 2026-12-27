@@ -79,7 +79,7 @@ button.workspace-attention-row:hover,button.workspace-attention-row[aria-pressed
 .dashboard-portfolio-grid .workspace-metric small { white-space: normal; }
 .workspace-discovery-panel.search-panel { display: block; overflow: visible; }
 .workspace-discovery .search-results { grid-template-columns: 1fr; }
-.workspace-discovery .search-results > button { flex-wrap: wrap; }
+.workspace-discovery .search-results > button { height: auto; flex-wrap: wrap; white-space: normal; overflow-wrap: anywhere; }
 .ms-tabulator .asset-type-pill { font-size: 9px; padding: 1px 2px; }
 
 .workspace-toolbar-controls:not(:has(.inline-check)) > .filter-control { flex-basis: 130px; min-width: 130px; }
