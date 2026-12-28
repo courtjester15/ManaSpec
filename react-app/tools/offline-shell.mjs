@@ -6,7 +6,7 @@ const icons = [192, 512].map(size => ({
   src: `assets/images/favicon-${size}.png`, sizes: `${size}x${size}`, type: "image/png",
 }));
 const manifest = {
-  id: "./",
+  // Let the launch URL identify each hosted path independently.
   start_url: "./",
   scope: "./",
   name: "ManaSpec",

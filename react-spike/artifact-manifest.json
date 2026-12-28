@@ -3,8 +3,8 @@
   "deployPrefix": "/ManaSpec/react-spike/",
   "files": {
     "app-shell.webmanifest": {
-      "bytes": 432,
-      "sha256": "5f919a5ce6d2177a11b230815bf5b5971aed1c02071a388127c5192e5d5acf37"
+      "bytes": 418,
+      "sha256": "871fe5dcdaea697d44d6a030c6db7b76359fede4b3252a99261cbbdb984f6770"
     },
     "assets/images/apple-touch-icon.png": {
       "bytes": 24796,
@@ -76,7 +76,7 @@
     },
     "offline-worker.js": {
       "bytes": 2147,
-      "sha256": "2fefe0bf8fb97600abdca9d8efdedef2d2328cd53bee344cc84681f1f2c1abd4"
+      "sha256": "7132cce7ff8573a3dede3c1386f42672fb534434c6636cf959412439cd77df13"
     }
   }
 }

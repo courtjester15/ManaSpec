@@ -6,6 +6,10 @@ This file is intentionally higher level than Git history. Add user-visible workf
 
 ## Unreleased
 
+### Fixed — 2026-12-27
+
+- Hosted React builds use their launch path as their installation identity, so review and canonical installs on the same origin can coexist.
+
 ### Fixed — 2026-12-26
 
 - The hosted React candidate reopens saved routes such as Radar and Positions when the host is unreachable.

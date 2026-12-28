@@ -1,4 +1,4 @@
-const BUILD = {"version":"daf61db4b334964c7177","assets":["assets/PriceHistory-M9jnXtq8.js","assets/images/apple-touch-icon.png","assets/images/favicon-192.png","assets/images/favicon-32.png","assets/images/favicon-512.png","assets/images/favicon.ico","assets/index-DCONBVe6.js","assets/index-pS67vj71.css","assets/manaspec-mark-C1H8lgsP.png","assets/sealed-catalog-dPJfWl6u.js"]};
+const BUILD = {"version":"3d8ea0f6c9a7f6eb425b","assets":["assets/PriceHistory-M9jnXtq8.js","assets/images/apple-touch-icon.png","assets/images/favicon-192.png","assets/images/favicon-32.png","assets/images/favicon-512.png","assets/images/favicon.ico","assets/index-DCONBVe6.js","assets/index-pS67vj71.css","assets/manaspec-mark-C1H8lgsP.png","assets/sealed-catalog-dPJfWl6u.js"]};
 /* global BUILD */
 const scope = new URL(self.registration.scope);
 const cachePrefix = `manaspec-shell:${scope.href}:`;

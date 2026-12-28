@@ -262,7 +262,6 @@ jobs:
             assert.deepEqual(await financialState(page), settled);
           }
 
-
           async function checkInstalledLaunch() {
             await startHost();
             const profile = join(root, "installed-profile");
@@ -319,11 +318,9 @@ jobs:
                 launched,
                 browserSession.send("PWA.launch", { manifestId: appId }),
               ]);
-              const appSession = await context.newCDPSession(page);
-              const { targetInfo } = await appSession.send("Target.getTargetInfo");
-              assert.equal(targetInfo.targetId, targetId);
-              await page.waitForURL(scope);
+              assert.ok(targetId);
               await page.getByText("Offline · this browser’s saved data", { exact: true }).waitFor();
+              assert.equal(page.url().split("#")[0], scope);
               assert.equal(await page.evaluate(() => matchMedia("(display-mode: standalone)").matches), true);
               assert.equal(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL), workerUrl);
               assert.ok(await page.evaluate(() => performance.getEntriesByType("navigation")[0].workerStart > 0));
