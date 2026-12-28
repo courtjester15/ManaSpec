@@ -93,6 +93,15 @@ jobs:
             }));
           }
 
+          async function waitForWorkerState(readState, message) {
+            const deadline = performance.now() + 12_000;
+            while (performance.now() < deadline) {
+              if (await readState()) return;
+              await delay(100);
+            }
+            throw new Error(message);
+          }
+
           async function checkShellLifecycle(context, page, note, saved) {
             const reviewDir = join(root, "ManaSpec", "react-spike");
             const reviewWorker = join(reviewDir, "offline-worker.js");
@@ -129,12 +138,12 @@ jobs:
             assert.ok(waitingKeys.includes(originalKeys[0]));
             await page.close();
 
-            await recovery.waitForFunction(async ({ scope, updatedKey, oldKey }) => {
+            await waitForWorkerState(() => recovery.evaluate(async ({ scope, updatedKey, oldKey }) => {
               const registration = await navigator.serviceWorker.getRegistration(scope);
               const keys = await caches.keys();
               return registration?.active?.state === "activated" && !registration.waiting
                 && keys.includes(updatedKey) && !keys.includes(oldKey);
-            }, { scope, updatedKey, oldKey: originalKeys[0] });
+            }, { scope, updatedKey, oldKey: originalKeys[0] }), "The waiting worker did not activate and replace its old cache");
             const updated = await context.newPage();
             await updated.goto(scope + "#/radar");
             await updated.getByRole("button", {
@@ -155,30 +164,17 @@ jobs:
             assert.deepEqual(await financialState(returning), saved);
             console.log("First rollback navigation served by worker: " + firstResponse?.fromServiceWorker());
 
-            await recovery.waitForFunction(async ({ scope, reviewPrefix }) => {
+            await waitForWorkerState(() => recovery.evaluate(async ({ scope, reviewPrefix }) => {
               const registration = await navigator.serviceWorker.getRegistration(scope);
               return !registration && !(await caches.keys()).some(key => key.startsWith(reviewPrefix));
-            }, { scope, reviewPrefix });
+            }, { scope, reviewPrefix }), "Ordinary navigation did not retire the former review worker and caches");
             await returning.close();
-            // Chromium may still associate a navigation with the retiring worker
-            // while the previous client is closing. Verify a fresh, uncontrolled visit.
-            let uncontrolled = false;
-            for (let attempt = 1; attempt <= 10; attempt++) {
-              const rolledBack = await context.newPage();
-              try {
-                const response = await rolledBack.goto(scope);
-                assert.equal(await rolledBack.title(), rollbackTitle);
-                assert.deepEqual(await financialState(rolledBack), saved);
-                const controller = await rolledBack.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? null);
-                uncontrolled = response?.fromServiceWorker() === false && controller === null;
-                console.log("Rollback revisit " + attempt + ": worker response=" + response?.fromServiceWorker() + ", controller=" + controller);
-                if (uncontrolled) break;
-              } finally {
-                await rolledBack.close();
-              }
-              await delay(250);
-            }
-            assert.ok(uncontrolled, "A fresh rollback visit must be served directly after retirement");
+            const rolledBack = await context.newPage();
+            const response = await rolledBack.goto(scope);
+            assert.equal(await rolledBack.title(), rollbackTitle);
+            assert.equal(response?.fromServiceWorker(), false);
+            assert.equal(await rolledBack.evaluate(() => navigator.serviceWorker.controller), null);
+            assert.deepEqual(await financialState(rolledBack), saved);
             assert.deepEqual((await cacheNames()).filter(key => key.startsWith(recoveryPrefix)), recoveryKeys);
             const recoveryEntry = await recovery.evaluate(async key => {
               const cache = await caches.open(key);
