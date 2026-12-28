@@ -148,15 +148,18 @@ jobs:
             await cp("tools/retire-react-offline-worker.js", reviewWorker);
             const rollbackTitle = "Synthetic rollback landing";
             await writeFile(join(reviewDir, "index.html"), "<title>" + rollbackTitle + "</title>");
-            await updated.evaluate(async () => {
-              const registration = await navigator.serviceWorker.getRegistration();
-              await registration.update();
-            });
+            await updated.close();
+            const returning = await context.newPage();
+            const firstResponse = await returning.goto(scope);
+            assert.equal(await returning.title(), rollbackTitle);
+            assert.deepEqual(await financialState(returning), saved);
+            console.log("First rollback navigation served by worker: " + firstResponse?.fromServiceWorker());
+
             await recovery.waitForFunction(async ({ scope, reviewPrefix }) => {
               const registration = await navigator.serviceWorker.getRegistration(scope);
               return !registration && !(await caches.keys()).some(key => key.startsWith(reviewPrefix));
             }, { scope, reviewPrefix });
-            await updated.close();
+            await returning.close();
             const rolledBack = await context.newPage();
             const response = await rolledBack.goto(scope);
             assert.equal(await rolledBack.title(), rollbackTitle);
@@ -170,7 +173,7 @@ jobs:
             }, recoveryKeys[0]);
             assert.equal(recoveryEntry, true);
             assert.equal(await recovery.evaluate(() => navigator.serviceWorker.controller?.state), "activated");
-            console.log("Worker waited, activated after tab close, and retired only its own scope. Recovery cache and portfolio survived.");
+            console.log("Worker waited, activated after tab close, and retired only its own scope after ordinary navigation. Recovery cache and portfolio survived.");
           }
 
           async function checkEmptyOfflineProfile(browser) {
