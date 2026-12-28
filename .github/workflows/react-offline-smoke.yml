@@ -24,10 +24,10 @@ jobs:
       - name: Install the pinned Chromium pilot
         run: |
           npm install --prefix "$RUNNER_TEMP/playwright" --no-audit --no-fund --ignore-scripts playwright@1.58.2
-          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps --only-shell chromium
-      - name: Exercise offline reopening, worker updates, scoped rollback, and gated sales
+          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise installed launch, offline reopening, worker updates, rollback, and gated sales
         run: |
-          node --input-type=module <<'JS'
+          xvfb-run -a node --input-type=module <<'JS'
           import assert from "node:assert/strict";
           import { spawn } from "node:child_process";
           import { once } from "node:events";
@@ -262,6 +262,91 @@ jobs:
             assert.deepEqual(await financialState(page), settled);
           }
 
+
+          async function checkInstalledLaunch() {
+            await startHost();
+            const profile = join(root, "installed-profile");
+            const chrome = spawn(chromium.executablePath(), [
+              "--user-data-dir=" + profile,
+              "--remote-debugging-port=0",
+              "--remote-debugging-address=127.0.0.1",
+              "--no-first-run",
+              "--no-default-browser-check",
+              "--disable-background-networking",
+              "--no-sandbox",
+              "about:blank",
+            ], { stdio: ["ignore", "ignore", "inherit"] });
+            const closed = once(chrome, "exit");
+            let installedBrowser;
+            let browserSession;
+            let installed = false;
+            try {
+              let port;
+              await waitForWorkerState(async () => {
+                if (chrome.exitCode !== null) throw new Error("Chromium exited before DevTools was ready");
+                const endpoint = await readFile(join(profile, "DevToolsActivePort"), "utf8").catch(() => "");
+                port = Number(endpoint.split("\n")[0]);
+                return port > 0;
+              }, "Chromium did not publish its local DevTools endpoint");
+              installedBrowser = await chromium.connectOverCDP("http://127.0.0.1:" + port);
+              browserSession = await installedBrowser.newBrowserCDPSession();
+              const [context] = installedBrowser.contexts();
+              context.setDefaultTimeout(12_000);
+              await context.route(/^https?:\/\/(?!127\.0\.0\.1:4173\/)/, route => route.abort());
+              const setup = await context.newPage();
+              await setup.goto(scope + "#/admin");
+              await setup.getByText("Offline launch: Ready on this device.", { exact: true }).waitFor();
+              await setup.evaluate(record => {
+                localStorage.setItem("radar", JSON.stringify([record]));
+                localStorage.setItem("cash", "100");
+              }, asset);
+              const expected = await financialState(setup);
+              const pageSession = await context.newCDPSession(setup);
+              const { appId } = await pageSession.send("Page.getAppId");
+              assert.equal(appId, scope);
+              const { installabilityErrors } = await pageSession.send("Page.getInstallabilityErrors");
+              assert.deepEqual(installabilityErrors, []);
+              await browserSession.send("PWA.install", { manifestId: appId, installUrlOrBundleUrl: scope });
+              installed = true;
+              for (const page of context.pages()) {
+                if (page.url().startsWith(scope)) await page.close();
+              }
+
+              await stopHost();
+              await assert.rejects(fetch(scope, { signal: AbortSignal.timeout(500) }));
+              const launched = context.waitForEvent("page");
+              const [page, { targetId }] = await Promise.all([
+                launched,
+                browserSession.send("PWA.launch", { manifestId: appId }),
+              ]);
+              const appSession = await context.newCDPSession(page);
+              const { targetInfo } = await appSession.send("Target.getTargetInfo");
+              assert.equal(targetInfo.targetId, targetId);
+              await page.waitForURL(scope);
+              await page.getByText("Offline · this browser’s saved data", { exact: true }).waitFor();
+              assert.equal(await page.evaluate(() => matchMedia("(display-mode: standalone)").matches), true);
+              assert.equal(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL), workerUrl);
+              assert.ok(await page.evaluate(() => performance.getEntriesByType("navigation")[0].workerStart > 0));
+              await page.getByRole("link", { name: "Radar", exact: true }).click();
+              await page.getByRole("button", {
+                name: "Open details for " + asset.name + ", TST #7 · Foil",
+                exact: true,
+              }).click();
+              await page.getByRole("dialog", { name: asset.name, exact: true })
+                .getByText("Unpriced", { exact: true }).waitFor();
+              assert.deepEqual(await financialState(page), expected);
+              console.log("Installed standalone Chromium launched at the manifest start URL with the host stopped and preserved the exact saved foil.");
+            } finally {
+              try {
+                if (installed) await browserSession.send("PWA.uninstall", { manifestId: scope });
+              } finally {
+                if (chrome.exitCode === null && chrome.signalCode === null) chrome.kill();
+                await closed;
+                await stopHost();
+              }
+            }
+          }
+
           let browser;
           try {
             await mkdir(join(root, "ManaSpec"));
@@ -270,6 +355,7 @@ jobs:
             browser = await chromium.launch();
             console.log("Chromium launched in " + Math.round(performance.now() - launchStarted) + " ms");
 
+            await checkInstalledLaunch();
             await checkEmptyOfflineProfile(browser);
 
             for (const viewport of viewportSizes) {
