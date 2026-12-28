@@ -264,33 +264,15 @@ jobs:
 
           async function checkInstalledLaunch() {
             await startHost();
-            const profile = join(root, "installed-profile");
-            const chrome = spawn(chromium.executablePath(), [
-              "--user-data-dir=" + profile,
-              "--remote-debugging-port=0",
-              "--enable-devtools-pwa-handler",
-              "--remote-debugging-address=127.0.0.1",
-              "--no-first-run",
-              "--no-default-browser-check",
-              "--disable-background-networking",
-              "--no-sandbox",
-              "about:blank",
-            ], { stdio: ["ignore", "ignore", "inherit"] });
-            const closed = once(chrome, "exit");
-            let installedBrowser;
+            // Playwright connects through Chromium's private DevTools pipe.
+            const context = await chromium.launchPersistentContext(join(root, "installed-profile"), {
+              headless: false,
+              timeout: 20_000,
+            });
             let browserSession;
             let installed = false;
             try {
-              let port;
-              await waitForWorkerState(async () => {
-                if (chrome.exitCode !== null) throw new Error("Chromium exited before DevTools was ready");
-                const endpoint = await readFile(join(profile, "DevToolsActivePort"), "utf8").catch(() => "");
-                port = Number(endpoint.split("\n")[0]);
-                return port > 0;
-              }, "Chromium did not publish its local DevTools endpoint");
-              installedBrowser = await chromium.connectOverCDP("http://127.0.0.1:" + port);
-              browserSession = await installedBrowser.newBrowserCDPSession();
-              const [context] = installedBrowser.contexts();
+              browserSession = await context.browser().newBrowserCDPSession();
               context.setDefaultTimeout(12_000);
               await context.route(/^https?:\/\/(?!127\.0\.0\.1:4173\/)/, route => route.abort());
               const setup = await context.newPage();
@@ -341,8 +323,7 @@ jobs:
               try {
                 if (installed) await browserSession.send("PWA.uninstall", { manifestId: scope });
               } finally {
-                if (chrome.exitCode === null && chrome.signalCode === null) chrome.kill();
-                await closed;
+                await context.close();
                 await stopHost();
               }
             }
