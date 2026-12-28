@@ -160,12 +160,25 @@ jobs:
               return !registration && !(await caches.keys()).some(key => key.startsWith(reviewPrefix));
             }, { scope, reviewPrefix });
             await returning.close();
-            const rolledBack = await context.newPage();
-            const response = await rolledBack.goto(scope);
-            assert.equal(await rolledBack.title(), rollbackTitle);
-            assert.equal(response?.fromServiceWorker(), false);
-            assert.equal(await rolledBack.evaluate(() => navigator.serviceWorker.controller), null);
-            assert.deepEqual(await financialState(rolledBack), saved);
+            // Chromium may still associate a navigation with the retiring worker
+            // while the previous client is closing. Verify a fresh, uncontrolled visit.
+            let uncontrolled = false;
+            for (let attempt = 1; attempt <= 10; attempt++) {
+              const rolledBack = await context.newPage();
+              try {
+                const response = await rolledBack.goto(scope);
+                assert.equal(await rolledBack.title(), rollbackTitle);
+                assert.deepEqual(await financialState(rolledBack), saved);
+                const controller = await rolledBack.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? null);
+                uncontrolled = response?.fromServiceWorker() === false && controller === null;
+                console.log("Rollback revisit " + attempt + ": worker response=" + response?.fromServiceWorker() + ", controller=" + controller);
+                if (uncontrolled) break;
+              } finally {
+                await rolledBack.close();
+              }
+              await delay(250);
+            }
+            assert.ok(uncontrolled, "A fresh rollback visit must be served directly after retirement");
             assert.deepEqual((await cacheNames()).filter(key => key.startsWith(recoveryPrefix)), recoveryKeys);
             const recoveryEntry = await recovery.evaluate(async key => {
               const cache = await caches.open(key);
