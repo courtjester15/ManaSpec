@@ -44,7 +44,6 @@ jobs:
       - name: Render synthetic React workflows
         working-directory: react-app
         run: node tools/check-sprint-render.mjs
-          node tools/check-sprint-render.mjs
       - name: Vanilla compatibility and rollback syntax
         run: |
           node tools/validate-storage-boundary.js
@@ -59,12 +58,15 @@ jobs:
         timeout-minutes: 2
         working-directory: react-app
         run: npm run build -- --mode pages
-      - name: Assemble and verify Pages artifact
+      - name: Sync generated Pages files
         timeout-minutes: 2
-        run: |
-          node react-app/tools/sync-pages.mjs
-          node tools/check-react-spike-artifact.mjs --write
-          node tools/check-react-spike-artifact.mjs
+        run: time node react-app/tools/sync-pages.mjs
+      - name: Write rebuilt Pages manifest
+        timeout-minutes: 2
+        run: time node tools/check-react-spike-artifact.mjs --write
+      - name: Verify rebuilt Pages artifact
+        timeout-minutes: 2
+        run: time node tools/check-react-spike-artifact.mjs
       - name: Build portable candidate
         timeout-minutes: 2
         working-directory: react-app
