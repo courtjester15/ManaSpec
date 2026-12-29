@@ -80,6 +80,17 @@ jobs:
             return JSON.parse(await readFile(outputPath, "utf8"));
           }
 
+          async function storageSnapshot(page) {
+            return page.evaluate(() => Object.fromEntries(
+              Object.keys(localStorage).map(key => [key, localStorage.getItem(key)]),
+            ));
+          }
+
+          async function assertMetric(page, label, value) {
+            const metric = page.locator(".workspace-metric").filter({ has: page.getByText(label, { exact: true }) });
+            await metric.getByText(value, { exact: true }).waitFor();
+          }
+
           async function main() {
             const start = performance.now();
             const browser = await chromium.launch();
@@ -94,31 +105,75 @@ jobs:
               await goTo(page, "Radar");
               const radar = page.locator('[aria-label="Radar ideas"]');
               await radar.getByText(product.name, { exact: true }).waitFor();
-              await radar.getByRole("button", { name: "Buy", exact: true }).click();
+              const buyAction = radar.getByRole("button", { name: "Buy", exact: true });
               const trade = page.getByRole("dialog");
-              const executionPrice = trade.getByLabel("Price per unit");
-              assert.equal(await executionPrice.inputValue(), "", "Unknown quote did not prefill an execution price");
+              const executionPrice = trade.getByLabel("Purchase price per unit", { exact: true });
+              const beforeBuy = await storageSnapshot(page);
+
+              await buyAction.click();
+              assert.equal(await executionPrice.inputValue(), "", "Unknown quote must leave execution price blank");
+              await executionPrice.fill("99.00");
+              await trade.getByRole("button", { name: "Cancel", exact: true }).click();
+              await trade.waitFor({ state: "hidden" });
+              assert.deepEqual(await storageSnapshot(page), beforeBuy, "Cancel must leave saved data unchanged");
+
+              await buyAction.click();
+              assert.equal(await executionPrice.inputValue(), "", "Reopening must discard the cancelled draft");
               await trade.getByLabel("Quantity").fill("2");
               await executionPrice.fill("120.50");
-              await trade.getByRole("button", { name: "Confirm buy", exact: true }).click();
+              await trade.getByLabel("Purchase source").fill("Synthetic local shop");
+              await trade.getByText("Shipping, fees and order details", { exact: true }).click();
+              await trade.getByLabel("Shipping / postage paid").fill("3.00");
+              await trade.getByLabel("Sales tax paid").fill("2.00");
+              await trade.getByLabel("Order reference").fill("test-order-28");
+              await trade.getByText("$246.00", { exact: true }).waitFor();
+
+              await page.evaluate(() => {
+                const setItem = Storage.prototype.setItem;
+                Storage.prototype.setItem = function (key, value) {
+                  if (this === localStorage && key === "sealedSpecs") {
+                    Storage.prototype.setItem = setItem;
+                    throw new DOMException("Synthetic quota failure", "QuotaExceededError");
+                  }
+                  return setItem.call(this, key, value);
+                };
+              });
+              const confirmBuy = trade.getByRole("button", { name: "Confirm buy", exact: true });
+              await confirmBuy.click();
+              await trade.getByRole("alert").getByText(/Previous data was restored/).waitFor();
+              assert.equal(await executionPrice.inputValue(), "120.50");
+              assert.equal(await trade.getByLabel("Order reference").inputValue(), "test-order-28");
+              assert.deepEqual(await storageSnapshot(page), beforeBuy, "Failed save must restore all prior keys");
+              await confirmBuy.click();
+              console.log("Cancel preserved storage. A one-shot write failure restored storage and kept the draft for retry.");
               await page.getByText(`Bought 2 ${product.name}. Radar will keep watching it.`, { exact: true }).waitFor();
               await goTo(page, "Positions");
               await page.reload();
               await page.locator('[aria-label="Owned Positions"]').getByText(product.name, { exact: true }).waitFor();
               assert.equal(new URL(page.url()).hash, "#/positions");
-              console.log("Native file storage retained the exact sealed holding after reload.");
+              await assertMetric(page, "Capital Deployed", "$246.00");
+              await page.getByText("1 unpriced or unreconciled", { exact: true }).waitFor();
+              await goTo(page, "Dashboard");
+              await assertMetric(page, "Capital Deployed", "$246.00");
+              await assertMetric(page, "Cash Available", "$9,754.00");
+              await goTo(page, "Transactions");
+              await assertMetric(page, "Net Cash Flow", "-$246.00");
+              const ledger = page.locator('[aria-label="Transactions ledger"]');
+              await ledger.getByText(product.name, { exact: true }).waitFor();
+              await page.getByText("1 of 1 transactions", { exact: true }).waitFor();
+              console.log("Reloaded Positions, Dashboard and Transactions agree on basis, cash and net flow.");
 
               const backupPath = join(process.env.RUNNER_TEMP, "portable-backup.json");
               const backup = await exportBackup(page, backupPath);
               assert.equal(backup.dataSchemaVersion, 2);
-              assert.equal(backup.data.cash, 9759);
+              assert.equal(backup.data.cash, 9754);
               assert.equal(backup.data.sealedRadar.length, 1);
               assert.equal(backup.data.sealedRadar[0].mtgjson_uuid, product.mtgjson_uuid);
               assert.equal(backup.data.sealedSpecs.length, 1);
               const [holding] = backup.data.sealedSpecs;
               assert.equal(holding.mtgjson_uuid, product.mtgjson_uuid);
               assert.equal(holding.qty, 2);
-              assert.equal(holding.buyPrice, 120.5);
+              assert.equal(holding.buyPrice, 123);
               assert.equal(holding.currentPrice, null);
               assert.equal(backup.data.sealedTransactions.length, 1);
               const [buy] = backup.data.sealedTransactions;
@@ -126,7 +181,11 @@ jobs:
               assert.equal(buy.assetKey, product.assetKey);
               assert.equal(buy.quantity, 2);
               assert.equal(buy.price, 120.5);
-              assert.equal(buy.balanceAfter, 9759);
+              assert.equal(buy.balanceAfter, 9754);
+              assert.equal(holding.openBasisCents, 24600);
+              assert.equal(buy.trade.cashCents, 24600);
+              assert.equal(buy.trade.source, "Synthetic local shop");
+              assert.equal(buy.trade.reference, "test-order-28");
               await page.context().close();
 
               const recovered = await openPortable(browser, errors);
