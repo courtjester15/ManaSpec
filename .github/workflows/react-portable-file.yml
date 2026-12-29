@@ -92,7 +92,7 @@ jobs:
               const product = seed.data.sealedRadar[0];
               await restore(page, fixture);
               await goTo(page, "Radar");
-              const radar = page.getByRole("region", { name: "Radar ideas" });
+              const radar = page.locator('[aria-label="Radar ideas"]');
               await radar.getByText(product.name, { exact: true }).waitFor();
               await radar.getByRole("button", { name: "Buy", exact: true }).click();
               const trade = page.getByRole("dialog");
@@ -104,7 +104,7 @@ jobs:
               await page.getByText(`Bought 2 ${product.name}. Radar will keep watching it.`, { exact: true }).waitFor();
               await goTo(page, "Positions");
               await page.reload();
-              await page.getByRole("region", { name: "Owned Positions" }).getByText(product.name, { exact: true }).waitFor();
+              await page.locator('[aria-label="Owned Positions"]').getByText(product.name, { exact: true }).waitFor();
               assert.equal(new URL(page.url()).hash, "#/positions");
               console.log("Native file storage retained the exact sealed holding after reload.");
 
@@ -121,6 +121,12 @@ jobs:
               assert.equal(holding.buyPrice, 120.5);
               assert.equal(holding.currentPrice, null);
               assert.equal(backup.data.sealedTransactions.length, 1);
+              const [buy] = backup.data.sealedTransactions;
+              assert.equal(buy.type, "BUY");
+              assert.equal(buy.assetKey, product.assetKey);
+              assert.equal(buy.quantity, 2);
+              assert.equal(buy.price, 120.5);
+              assert.equal(buy.balanceAfter, 9759);
               await page.context().close();
 
               const recovered = await openPortable(browser, errors);
@@ -132,6 +138,9 @@ jobs:
               assert.deepEqual(result.data, backup.data);
               assert.deepEqual(errors, []);
               console.log("A fresh Chromium profile restored the full export with matching cash, basis, exact UUID and history.");
+            } catch (error) {
+              if (errors.length) console.error("Browser errors:", errors);
+              throw error;
             } finally {
               await browser.close();
             }
