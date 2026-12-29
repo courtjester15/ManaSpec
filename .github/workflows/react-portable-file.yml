@@ -1,0 +1,153 @@
+name: React portable file recovery
+
+on:
+  pull_request:
+    paths:
+      - "react-app/dist-portable/**"
+      - "test-fixtures/migrations/current-v2-sealed.json"
+      - ".github/workflows/react-portable-file.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  direct-file:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install isolated Chromium
+        timeout-minutes: 4
+        run: |
+          npm install --prefix "$RUNNER_TEMP/playwright" --no-audit --no-fund --ignore-scripts playwright@1.58.2
+          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+      - name: Open, trade, and recover a synthetic portfolio without a server
+        timeout-minutes: 2
+        run: |
+          node <<'JS'
+          const assert = require("node:assert/strict");
+          const { readFile } = require("node:fs/promises");
+          const { join, resolve } = require("node:path");
+          const { performance } = require("node:perf_hooks");
+          const { pathToFileURL } = require("node:url");
+          const { chromium } = require(join(process.env.RUNNER_TEMP, "playwright/node_modules/playwright"));
+
+          const entry = pathToFileURL(resolve("react-app/dist-portable/index.html")).href;
+          const fixture = resolve("test-fixtures/migrations/current-v2-sealed.json");
+          const viewport = { width: 1366, height: 768 };
+
+          async function openPortable(browser, errors) {
+            const context = await browser.newContext({ viewport, locale: "en-US", acceptDownloads: true });
+            await context.route(/^https?:/, route => route.abort());
+            const page = await context.newPage();
+            page.setDefaultTimeout(8000);
+            page.on("pageerror", error => errors.push(error.message));
+            page.on("console", message => {
+              if (message.type() === "error") errors.push(message.text());
+            });
+            await page.goto(entry);
+            await page.getByRole("heading", { name: "Dashboard", exact: true }).waitFor();
+            assert.equal(new URL(page.url()).protocol, "file:");
+            assert.ok(await page.locator('link[href="./assets/manaspec.css"]').evaluate(link => Boolean(link.sheet)));
+            return page;
+          }
+
+          async function goTo(page, name) {
+            await page.getByRole("link", { name, exact: true }).click();
+            await page.getByRole("heading", { name, exact: true }).waitFor();
+          }
+
+          async function restore(page, path) {
+            await goTo(page, "Admin");
+            await page.locator('input[type="file"]').setInputFiles(path);
+            const dialog = page.getByRole("dialog");
+            await dialog.getByRole("heading", { name: "Restore ManaSpec backup?" }).waitFor();
+            await dialog.getByRole("button", { name: "Restore backup", exact: true }).click();
+            await page.getByText("Backup restored.", { exact: true }).waitFor();
+          }
+
+          async function exportBackup(page, outputPath) {
+            await goTo(page, "Admin");
+            const [download] = await Promise.all([
+              page.waitForEvent("download"),
+              page.getByRole("button", { name: "Export Backup", exact: true }).click(),
+            ]);
+            await download.saveAs(outputPath);
+            return JSON.parse(await readFile(outputPath, "utf8"));
+          }
+
+          async function main() {
+            const start = performance.now();
+            const browser = await chromium.launch();
+            console.log(`Chromium ${browser.version()} launched in ${Math.round(performance.now() - start)} ms`);
+            const errors = [];
+            try {
+              const page = await openPortable(browser, errors);
+              console.log("Direct file opened with JavaScript, stylesheet, and Dashboard.");
+              const seed = JSON.parse(await readFile(fixture, "utf8"));
+              const product = seed.data.sealedRadar[0];
+              await restore(page, fixture);
+              await goTo(page, "Radar");
+              const radar = page.locator('[aria-label="Radar ideas"]');
+              await radar.getByText(product.name, { exact: true }).waitFor();
+              await radar.getByRole("button", { name: "Buy", exact: true }).click();
+              const trade = page.getByRole("dialog");
+              const executionPrice = trade.getByLabel("Price per unit");
+              assert.equal(await executionPrice.inputValue(), "", "Unknown quote did not prefill an execution price");
+              await trade.getByLabel("Quantity").fill("2");
+              await executionPrice.fill("120.50");
+              await trade.getByRole("button", { name: "Confirm buy", exact: true }).click();
+              await page.getByText(`Bought 2 ${product.name}. Radar will keep watching it.`, { exact: true }).waitFor();
+              await goTo(page, "Positions");
+              await page.reload();
+              await page.locator('[aria-label="Owned Positions"]').getByText(product.name, { exact: true }).waitFor();
+              assert.equal(new URL(page.url()).hash, "#/positions");
+              console.log("Native file storage retained the exact sealed holding after reload.");
+
+              const backupPath = join(process.env.RUNNER_TEMP, "portable-backup.json");
+              const backup = await exportBackup(page, backupPath);
+              assert.equal(backup.dataSchemaVersion, 2);
+              assert.equal(backup.data.cash, 9759);
+              assert.equal(backup.data.sealedRadar.length, 1);
+              assert.equal(backup.data.sealedRadar[0].mtgjson_uuid, product.mtgjson_uuid);
+              assert.equal(backup.data.sealedSpecs.length, 1);
+              const [holding] = backup.data.sealedSpecs;
+              assert.equal(holding.mtgjson_uuid, product.mtgjson_uuid);
+              assert.equal(holding.qty, 2);
+              assert.equal(holding.buyPrice, 120.5);
+              assert.equal(holding.currentPrice, null);
+              assert.equal(backup.data.sealedTransactions.length, 1);
+              const [buy] = backup.data.sealedTransactions;
+              assert.equal(buy.type, "BUY");
+              assert.equal(buy.assetKey, product.assetKey);
+              assert.equal(buy.quantity, 2);
+              assert.equal(buy.price, 120.5);
+              assert.equal(buy.balanceAfter, 9759);
+              await page.context().close();
+
+              const recovered = await openPortable(browser, errors);
+              const before = await exportBackup(recovered, join(process.env.RUNNER_TEMP, "portable-empty.json"));
+              assert.equal(before.data.sealedSpecs.length, 0, "Recovery profile must start empty");
+              await restore(recovered, backupPath);
+              await recovered.reload();
+              const result = await exportBackup(recovered, join(process.env.RUNNER_TEMP, "portable-restored.json"));
+              assert.deepEqual(result.data, backup.data);
+              assert.deepEqual(errors, []);
+              console.log("A fresh Chromium profile restored the full export with matching cash, basis, exact UUID and history.");
+            } catch (error) {
+              if (errors.length) console.error("Browser errors:", errors);
+              throw error;
+            } finally {
+              await browser.close();
+            }
+          }
+
+          main().catch(error => {
+            console.error(error);
+            process.exitCode = 1;
+          });
+          JS
