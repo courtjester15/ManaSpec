@@ -32,7 +32,7 @@ Remote codex/vanilla-maintenance and annotated vanilla-before-react-promotion-20
 | Vanilla compatibility | Actual archived vanilla browser starts on compatible singles. Actual vanilla storage code reads React singles trades/notes; backup round trip passes. Guard refuses sealed or pending/corrupt state before app scripts start. Vanilla is not a complete sealed fallback; retained React recovery supplies that path. |
 | Desktop visuals | Final c511da7 build: all seven React routes captured and visually inspected at 1920×1080 and 1366×768 (14/14). Documents, all five tables and filter toolbars fit; console clean. Explicit zero is visible in History price and Positions target distance. All seven preserved vanilla routes also exercised at both sizes; Radar/Positions/Dashboard screenshots compared. Vanilla provider warnings are expected 404s for deliberately synthetic printing IDs, not hidden React failures. |
 | Phone/empty | Repeated all seven empty-state navigation routes on the final build at 390×844 with clean console. Populated native fixture restored to its original seven-trade export ($187 cash); session-backed fixture reset to its original $100 state after destructive QA. This is phone navigation sanity, not full mobile acceptance. |
-| Portable | Build/classic script and hosted recovery runtime pass. DIRECT FILE DOES NOT PASS: browser policy explicitly allows only HTTP(S) and rejects file://. No alternate browser or desktop workaround attempted. |
+| Portable | Build/classic script and hosted recovery runtime pass. The in-app browser blocked file navigation during this review. The December 28 hosted Chromium follow-up below verifies direct-file recovery. |
 
 ## Verification and reproduction
 
@@ -44,10 +44,18 @@ Run tools/prepare-promotion-browser-qa.py after builds; serve .tmp/issue-27-prev
 
 ## Remaining gates / next action
 
-1. Obtain an allowed file-origin-capable test environment; hosted HTTP evidence is insufficient. In-app security policy forbids workaround or alternate browser surfaces for the blocked action.
+1. Direct-file recovery passed in an isolated hosted Chromium runner on December 28. See the follow-up below.
 2. Obtain fresh read-only owner-origin compatibility/backup evidence without desktop control or owner-data writes. Current local native proof and an old backup are not substitutes.
 3. Discovery/add and final visual checks are complete; no routine visual testing is assigned to Jason. CI now passes, including all four builds, artifact syntax/integrity, generated-artifact freshness and release/recovery upload: [successful run 41373665298](https://github.com/courtjester15/ManaSpec/actions/runs/41373665298), source branch commit 0894ec5. Windows/Linux source-line-ending drift was fixed with .gitattributes. A later integrity subprocess stalled in the npm build chain; CI now separates each build from assembly/verification, checks all ESM chunks with explicit input and bounded timeouts, and passes completely. Retain the uploaded clean release/recovery artifact and rehearse deployment/real-root smoke only after the remaining access gates are proven.
 4. Keep #27 open, preserve all stacked PRs, and hold merges/deployment. #28 is the next high-value ready implementation after the React baseline is safely established.
+
+## Direct-file recovery follow-up — 2026-12-28
+
+Hosted Chromium 145.0.7632.6 on Ubuntu 24.04 opened the committed `react-app/dist-portable/index.html` using `file://` at 1366×768 with no server and HTTP(S) requests blocked. The run verified the bundled script, stylesheet, and hash routing. After restoring the synthetic schema-v2 sealed fixture, it bought two units at $120.50 each and reloaded Positions. The exported backup preserved the exact MTGJSON UUID, two units at $120.50 basis per unit, an unknown market value, one BUY, and $9,759.00 cash. A fresh context started empty and restored identical backup data through Admin. Browser startup took 261 ms, and no console errors or uncaught page errors were recorded. [Direct-file run](https://github.com/courtjester15/ManaSpec/actions/runs/52446263906)
+
+The run tested PR head `af14a9d8ae8775c94022be29b39390d9b2c9076b` on PR #25 base `17787b6eace5d02182126aa214279fa42289e251`. The same test merge `243e0fed692e11afbdecd4b9fbc09326c9c84142` passed 102 tests, all four builds, 17-file Pages integrity, artifact freshness, and release/recovery packaging. The first two direct-file attempts exposed an unsupported Ubuntu image and a smoke-test selector that assumed Tabulator preserved the wrapper role. Pinning Ubuntu 24.04 and targeting the labeled table fixed those test issues. [Candidate CI](https://github.com/courtjester15/ManaSpec/actions/runs/52446263893)
+
+This establishes synthetic direct-file recovery on the recorded Chromium runner. Fresh authorized read-only owner-origin compatibility and the release/rollback rehearsal remain open. No release was published.
 
 ## Final visual evidence
 
