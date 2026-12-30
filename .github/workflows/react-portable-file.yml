@@ -26,7 +26,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/playwright" --no-audit --no-fund --ignore-scripts playwright@1.58.2
           "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps --only-shell chromium
       - name: Open, trade, and recover a synthetic portfolio without a server
-        timeout-minutes: 2
+        timeout-minutes: 3
         run: |
           node <<'JS'
           const assert = require("node:assert/strict");
@@ -89,6 +89,132 @@ jobs:
           async function assertMetric(page, label, value) {
             const metric = page.locator(".workspace-metric").filter({ has: page.getByText(label, { exact: true }) });
             await metric.getByText(value, { exact: true }).waitFor();
+          }
+
+          async function failNextLedgerWrite(page) {
+            await page.evaluate(() => {
+              const setItem = Storage.prototype.setItem;
+              Storage.prototype.setItem = function (key, value) {
+                if (this === localStorage && key === "sealedTransactions") {
+                  Storage.prototype.setItem = setItem;
+                  throw new DOMException("Synthetic quota failure", "QuotaExceededError");
+                }
+                return setItem.call(this, key, value);
+              };
+            });
+          }
+
+          async function verifySaleAndReversal(page, product, boughtData) {
+            const runtimePath = name => join(process.env.RUNNER_TEMP, name);
+            await page.setViewportSize({ width: 390, height: 844 });
+            await goTo(page, "Positions");
+            const sell = page.locator('[aria-label="Owned Positions"]').getByRole("button", { name: "Sell", exact: true });
+            const sale = page.getByRole("dialog", { name: "Record sale" });
+            const price = sale.getByLabel("Gross sale price per unit");
+            const beforeSale = await storageSnapshot(page);
+            await sell.click();
+            assert.equal(await price.inputValue(), "", "An unpriced holding has no default execution price");
+            await price.fill("149.00");
+            await sale.getByRole("button", { name: "Cancel", exact: true }).click();
+            await sale.waitFor({ state: "hidden" });
+            assert.deepEqual(await storageSnapshot(page), beforeSale);
+
+            await sell.click();
+            await sale.getByLabel("Quantity", { exact: true }).fill("1");
+            await price.fill("160.00");
+            await sale.getByLabel("Sale channel").fill("Synthetic private sale");
+            await sale.getByText("Shipping, fees and order details", { exact: true }).click();
+            await sale.getByLabel("Marketplace fee").fill("10.00");
+            await sale.getByLabel("Shipping / postage paid").fill("5.00");
+            await sale.getByText("$145.00", { exact: true }).waitFor();
+            await sale.getByText("$123.00", { exact: true }).waitFor();
+            await sale.getByText("$22.00", { exact: true }).waitFor();
+            assert.ok(await sale.evaluate(dialog => {
+              const { left, right } = dialog.getBoundingClientRect();
+              const body = dialog.querySelector(".react-modal-body");
+              return left >= 0 && right <= innerWidth && body.scrollWidth <= body.clientWidth + 1;
+            }), "Expanded sale dialog must fit the phone width");
+
+            await failNextLedgerWrite(page);
+            const confirmSale = sale.getByRole("button", { name: "Confirm sale", exact: true });
+            await confirmSale.click();
+            await sale.getByRole("alert").getByText(/Previous data was restored/).waitFor();
+            assert.equal(await price.inputValue(), "160.00");
+            assert.equal(await sale.getByLabel("Marketplace fee").inputValue(), "10.00");
+            assert.deepEqual(await storageSnapshot(page), beforeSale);
+            await confirmSale.click();
+            await sale.waitFor({ state: "hidden" });
+            console.log("Phone partial sale: cancel and one-shot persistence failure left all keys intact; retry saved.");
+
+            await page.setViewportSize({ width: 1920, height: 1080 });
+            await page.reload();
+            await assertMetric(page, "Capital Deployed", "$123.00");
+            await page.getByText("1 unpriced or unreconciled", { exact: true }).waitFor();
+            await goTo(page, "Dashboard");
+            await assertMetric(page, "Cash Available", "$9,899.00");
+            await assertMetric(page, "Recorded Realized P&L", "+$22.00");
+            await goTo(page, "Transactions");
+            await assertMetric(page, "Net Cash Flow", "-$101.00");
+            await page.getByText("2 of 2 transactions", { exact: true }).waitFor();
+            const sold = await exportBackup(page, runtimePath("portable-sold.json"));
+            const [saleEvent, purchaseEvent] = sold.data.sealedTransactions;
+            assert.deepEqual(purchaseEvent, boughtData.sealedTransactions[0]);
+            assert.equal(saleEvent.type, "SELL");
+            assert.equal(saleEvent.assetKey, product.assetKey);
+            assert.equal(saleEvent.quantity, 1);
+            assert.equal(saleEvent.trade.cashCents, 14500);
+            assert.equal(saleEvent.costBasisTotal, 123);
+            assert.equal(saleEvent.realizedPL, 22);
+            const [remaining] = sold.data.sealedSpecs;
+            assert.equal(remaining.mtgjson_uuid, product.mtgjson_uuid);
+            assert.equal(remaining.qty, 1);
+            assert.equal(remaining.openBasisCents, 12300);
+            assert.equal(remaining.currentPrice, null);
+
+            await goTo(page, "Transactions");
+            await page.locator('[aria-label="Transactions ledger"]').getByRole("button", { name: "SELL", exact: true }).click();
+            const receipt = page.getByRole("dialog", { name: "Transaction receipt" });
+            await receipt.getByText("Synthetic private sale", { exact: true }).waitFor();
+            await receipt.getByText("$145.00", { exact: true }).waitFor();
+            const beforeReversal = await storageSnapshot(page);
+            const reverse = receipt.getByRole("button", { name: "Reverse trade", exact: true });
+            const reason = receipt.getByLabel("Reason for reversal");
+            await reverse.click();
+            await reason.fill("Synthetic correction");
+            await receipt.getByRole("button", { name: "Cancel reversal", exact: true }).click();
+            assert.deepEqual(await storageSnapshot(page), beforeReversal);
+            await reverse.click();
+            await failNextLedgerWrite(page);
+            const confirm = receipt.getByRole("button", { name: "Confirm reversal", exact: true });
+            await confirm.click();
+            await receipt.getByRole("alert").getByText(/Previous data was restored/).waitFor();
+            assert.equal(await reason.inputValue(), "Synthetic correction");
+            assert.deepEqual(await storageSnapshot(page), beforeReversal);
+            await confirm.click();
+            await receipt.getByRole("status").getByText("Reversal recorded. Synthetic correction", { exact: true }).waitFor();
+            await receipt.getByRole("button", { name: "Done", exact: true }).click();
+
+            await page.reload();
+            await page.getByText("3 of 3 transactions", { exact: true }).waitFor();
+            await assertMetric(page, "Net Cash Flow", "-$246.00");
+            await goTo(page, "Dashboard");
+            await assertMetric(page, "Cash Available", "$9,754.00");
+            await assertMetric(page, "Recorded Realized P&L", "$0.00");
+            await goTo(page, "Positions");
+            await assertMetric(page, "Capital Deployed", "$246.00");
+            const correctedPath = runtimePath("portable-corrected.json");
+            const corrected = await exportBackup(page, correctedPath);
+            assert.deepEqual(corrected.data.sealedSpecs, boughtData.sealedSpecs);
+            const [reversal, originalSale, originalPurchase] = corrected.data.sealedTransactions;
+            assert.deepEqual(originalSale, saleEvent);
+            assert.deepEqual(originalPurchase, purchaseEvent);
+            assert.equal(reversal.type, "REVERSAL");
+            assert.equal(reversal.assetKey, product.assetKey);
+            assert.equal(reversal.reversesId, saleEvent.id);
+            assert.equal(reversal.trade.cashCents, -14500);
+            assert.equal(new Set(corrected.data.sealedTransactions.map(event => event.id)).size, 3);
+            console.log("Reversal retry restored quantity, basis and cash. The ledger preserved both original receipts and one linked reversal.");
+            return { corrected, correctedPath };
           }
 
           async function main() {
@@ -195,8 +321,17 @@ jobs:
               await recovered.reload();
               const result = await exportBackup(recovered, join(process.env.RUNNER_TEMP, "portable-restored.json"));
               assert.deepEqual(result.data, backup.data);
+              console.log("A fresh Chromium profile restored the buy export with matching cash, basis, exact UUID and history.");
+              const { corrected, correctedPath } = await verifySaleAndReversal(recovered, product, backup.data);
+              await recovered.context().close();
+
+              const correctedRecovery = await openPortable(browser, errors);
+              await restore(correctedRecovery, correctedPath);
+              await correctedRecovery.reload();
+              const roundTrip = await exportBackup(correctedRecovery, join(process.env.RUNNER_TEMP, "portable-reversal-restored.json"));
+              assert.deepEqual(roundTrip.data, corrected.data);
               assert.deepEqual(errors, []);
-              console.log("A fresh Chromium profile restored the full export with matching cash, basis, exact UUID and history.");
+              console.log("A fresh profile restored the corrected portfolio and complete audit trail.");
             } catch (error) {
               if (errors.length) console.error("Browser errors:", errors);
               throw error;
