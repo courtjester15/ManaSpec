@@ -29,5 +29,8 @@ for (const path of files) {
 const guard = readFileSync(join(root, "tools", "vanilla-rollback-guard.js"));
 writeFileSync(join(output, "rollback-guard.js"), guard);
 manifest.files["rollback-guard.js"] = createHash("sha256").update(guard).digest("hex");
+const offlineRetirement = readFileSync(join(root, "tools", "retire-react-offline-worker.js"));
+writeFileSync(join(output, "offline-worker.js"), offlineRetirement);
+manifest.files["offline-worker.js"] = createHash("sha256").update(offlineRetirement).digest("hex");
 writeFileSync(join(output, "rollback-manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
 console.log(`Prepared guarded vanilla archive from ${manifest.source} at ${output}. No deployment performed.`);

@@ -4,6 +4,7 @@ import logo from "../assets/manaspec-mark.png";
 import { calculatePortfolioSummary, formatMoney, formatPriceRefreshStatus, getZeroValuationWarning } from "../domain/portfolio.js";
 import { LocalSearch } from "../features/shared/LocalSearch.jsx";
 import { useAppState } from "../state/AppState.jsx";
+import { useConnectivity } from "../state/Connectivity.jsx";
 
 const navigation = [
   ["dashboard", "Dashboard", <><path d="M12 3v9h9" /><path d="M20.5 15.5A9 9 0 1 1 8.5 3.5" /></>],
@@ -67,7 +68,9 @@ export function AppShell() {
   const navigate = useNavigate();
   const [helpOpen, setHelpOpen] = useState(false);
   const helpButtonRef = useRef(null);
-  const { state, storagePersistent } = useAppState();
+  const { state, storagePersistent, storageError, lastSavedAt } = useAppState();
+  const { offline, checking, checkConnection, shell } = useConnectivity();
+  const hasSavedWork = [state.specs, state.radar, state.transactions, state.sealedSpecs, state.sealedRadar, state.sealedTransactions, state.cardNotes, state.thesisNotes].some(rows => rows?.length);
   const summary = useMemo(() => calculatePortfolioSummary(state.specs, state.cash, { sealedSpecs: state.sealedSpecs, transactions: state.transactions, sealedTransactions: state.sealedTransactions, radar: state.radar, sealedRadar: state.sealedRadar }), [state.cash, state.radar, state.sealedRadar, state.sealedSpecs, state.sealedTransactions, state.specs, state.transactions]);
   const profitLoss = `${summary.profitLoss >= 0 ? "+" : ""}${formatMoney(summary.profitLoss)} (${summary.profitLossPercent.toFixed(1)}%)`;
   const zeroWarnings = state.specs.filter(item => getZeroValuationWarning(item));
@@ -116,6 +119,18 @@ export function AppShell() {
       </section>
 
       <div className="toast-stack" role="status" aria-live="polite" />
+      {offline && <div className="storage-warning offline-banner" role="status">
+        <div>
+          <strong>Offline · this browser’s saved data</strong>
+          <p>{hasSavedWork ? "Prices are last saved values. Unknown quotes stay unpriced." : "No watched ideas, holdings, or trades are saved in this browser."}
+            {state.priceRefreshStatus?.checkedAt && ` Last single-price audit: ${new Date(state.priceRefreshStatus.checkedAt).toLocaleString()}.`}
+          </p>
+          <p>{lastSavedAt && storagePersistent ? `Saved on this device at ${lastSavedAt.toLocaleTimeString()}.` : "Notes and plans can be saved on this device."} Reconnect to trade or refresh prices.</p>
+        </div>
+        <button type="button" className="secondary" disabled={checking} onClick={checkConnection}>{checking ? "Checking…" : "Retry connection"}</button>
+      </div>}
+      {shell === "update" && <div className="storage-warning" role="status">An app update is ready. Close all ManaSpec tabs for this address, then reopen.</div>}
+      {storageError && <div className="storage-warning" role="alert">Changes could not be saved. {storageError}</div>}
       {!storagePersistent && (
         <div className="storage-warning" role="status">
           Browser storage is unavailable in this context. Changes will last only until this tab closes.

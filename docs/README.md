@@ -10,6 +10,12 @@ The `dev notes/` folder contains raw daily notes and historical planning memory.
 
 The dependent #36/#43/#30 candidate adds exact-asset manual market evidence and premium-print research, a three-route exit comparison desk using #28 true-cost math, and progressive Radar/Positions table views. Start on Radar for an optional thesis/target and Watch & record buy; open a Position's Compare exits for partial/full batch net outcomes and a confirmed cash-sale handoff. Research never changes holdings or market valuation. See the [sprint evidence and precise review paths](audits/market-exit-workflow-2026-11-11.md) for implemented scope and blocked interactive checks. Vanilla remains deployed; #27/#38 gates remain open.
 
+## Offline access in the React candidate
+
+After Admin shows **Offline launch · Ready on this device**, a previously opened hosted candidate can reopen using this browser’s saved Radar, Positions, Signals, Transactions and History. You can search saved assets, add exact sealed products from the bundled catalog, and save notes and plans locally. The offline banner shows the last recorded single-price audit when available. Individual prices retain their source, date and unknown state.
+
+Recording or reversing trades, deleting holdings, resetting cash, restoring backups and running a provider price audit require a connection. Reconnect and confirm any trade again. Export remains available offline. See [offline build and recovery details](DEPLOYMENT.md#offline-access-in-the-react-candidate).
+
 ## Start Here
 
 - [Agent map](../AGENTS.md): short work orders, autonomy, safety and PR authority.

@@ -8,11 +8,21 @@ export function AppStateProvider({ children, adapter: adapterInput }) {
   const [state, setState] = useState(() => adapter.loadState());
 
   const stateRef = useRef(state);
+  const [storageError, setStorageError] = useState("");
+  const [lastSavedAt, setLastSavedAt] = useState(null);
 
   const commitState = useCallback(next => {
     const previous = stateRef.current;
-    adapter.saveSlices(Object.fromEntries(Object.keys(next)
-      .filter(key => next[key] !== previous[key]).map(key => [key, next[key]])));
+    const changed = Object.keys(next).filter(key => next[key] !== previous[key]);
+    if (!changed.length) return;
+    try {
+      adapter.saveSlices(Object.fromEntries(changed.map(key => [key, next[key]])));
+      setStorageError("");
+      setLastSavedAt(new Date());
+    } catch (error) {
+      setStorageError(error.message);
+      throw error;
+    }
     stateRef.current = next;
     setState(next);
   }, [adapter]);
@@ -50,7 +60,9 @@ export function AppStateProvider({ children, adapter: adapterInput }) {
     restoreBackup,
     reload,
     storagePersistent: adapter.persistent,
-  }), [adapter, reload, restoreBackup, state, updateSlice, updateState]);
+    storageError,
+    lastSavedAt,
+  }), [adapter, lastSavedAt, reload, restoreBackup, state, storageError, updateSlice, updateState]);
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
 }

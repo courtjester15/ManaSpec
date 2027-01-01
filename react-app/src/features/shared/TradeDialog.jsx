@@ -4,6 +4,8 @@ import { formatMoney } from "../../domain/portfolio.js";
 import { TRADE_CHARGES, tradeEconomics } from "../../domain/tradeEconomics.js";
 import { buyFromRadar, sellPosition } from "../../domain/trading.js";
 import { useAppState } from "../../state/AppState.jsx";
+import { useConnectivity } from "../../state/Connectivity.jsx";
+import { reconnectMessage } from "../../services/connectivity.js";
 import { ExitComparison } from "./ExitComparison.jsx";
 import { Modal } from "./ui.jsx";
 
@@ -27,6 +29,8 @@ export function TradeDialog({ trade, onClose, onSaved }) {
 
 function TradeForm({ item, mode = "BUY", defaultQuantity = 1, initialFields = {}, onSaved, onCancel }) {
   const { state, updateState } = useAppState();
+  const { offline, checking, checkConnection, runOnline } = useConnectivity();
+  const [saving, setSaving] = useState(false);
   const selling = mode === "SELL";
   const sourceExamples = useId();
   const [fields, setFields] = useState(() => ({ quantity: defaultQuantity, price: "", date: localTime(), source: "", ...initialFields }));
@@ -45,14 +49,23 @@ function TradeForm({ item, mode = "BUY", defaultQuantity = 1, initialFields = {}
   const cash = values ? formatMoney(values.cashCents / 100) : "—";
   const balance = values ? Math.round(state.cash * 100) + (selling ? values.cashCents : -values.cashCents) : null;
   const cashError = balance !== null && balance < 0 ? "Not enough cash for this operation." : "";
-  function submit(event) {
+  const tradeError = (error === reconnectMessage ? "" : error) || previewError || cashError;
+  async function submit(event) {
     event.preventDefault();
+    const form = event.currentTarget;
+    setError("");
+    setSaving(true);
     try {
       const record = selling ? sellPosition : buyFromRadar;
-      updateState(current => record(current, item, fields.quantity, fields.price, fields));
-      onSaved(Number(fields.quantity));
+      await runOnline(() => {
+        if (!form.isConnected) return;
+        updateState(current => record(current, item, fields.quantity, fields.price, fields));
+        onSaved(Number(fields.quantity));
+      });
     } catch (failure) {
       setError(failure.message);
+    } finally {
+      setSaving(false);
     }
   }
   return <form className="react-form trade-form" onSubmit={submit}>
@@ -90,8 +103,9 @@ function TradeForm({ item, mode = "BUY", defaultQuantity = 1, initialFields = {}
         ["Cash after trade", balance === null ? "—" : formatMoney(balance / 100)],
       ]} />
     </div>
-    {(error || previewError || cashError) && <p className="trade-error" role="alert">{error || previewError || cashError}</p>}
-    <div className="modal-actions"><button type="button" className="secondary" onClick={onCancel}>Cancel</button><button type="submit" disabled={Boolean(previewError || cashError)}>{selling ? "Confirm sale" : "Confirm buy"}</button></div>
+    {offline && <div className="trade-error"><p role="status">{reconnectMessage}</p><button type="button" className="secondary" disabled={checking} onClick={checkConnection}>Retry connection</button></div>}
+    {tradeError && <p className="trade-error" role="alert">{tradeError}</p>}
+    <div className="modal-actions"><button type="button" className="secondary" onClick={onCancel}>Cancel</button><button type="submit" disabled={offline || saving || Boolean(previewError || cashError)}>{saving ? "Checking connection…" : selling ? "Confirm sale" : "Confirm buy"}</button></div>
   </form>;
 }
 

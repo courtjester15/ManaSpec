@@ -2,7 +2,7 @@ import globals from "globals";
 
 export default [
   {
-    files: ["src/**/*.{js,jsx}", "tools/**/*.mjs", "*.config.{js,mjs}"],
+    files: ["src/**/*.{js,jsx}", "tools/**/*.{js,mjs}", "*.config.{js,mjs}"],
     languageOptions: {
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
@@ -16,7 +16,7 @@ export default [
   {
     files: ["src/**/*.{js,jsx}"],
     ignores: ["src/test/**"],
-    languageOptions: { globals: globals.browser },
+    languageOptions: { globals: { ...globals.browser, __MANASPEC_OFFLINE_SHELL__: "readonly" } },
   },
   {
     files: ["src/**/*.js"],
@@ -25,8 +25,12 @@ export default [
     },
   },
   {
-    files: ["src/test/**/*.js", "tools/**/*.mjs", "*.config.{js,mjs}"],
+    files: ["src/test/**/*.js", "tools/**/*.{js,mjs}", "*.config.{js,mjs}"],
     languageOptions: { globals: globals.node },
+  },
+  {
+    files: ["tools/offline-worker.js"],
+    languageOptions: { globals: globals.serviceworker },
   },
   {
     files: ["src/domain/**/*.js"],

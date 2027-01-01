@@ -1,0 +1,427 @@
+name: Synthetic Pages offline smoke
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/react-offline-smoke.yml"
+      - "tools/retire-react-offline-worker.js"
+      - "react-app/**"
+      - "react-spike/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install the pinned Chromium pilot
+        run: |
+          npm install --prefix "$RUNNER_TEMP/playwright" --no-audit --no-fund --ignore-scripts playwright@1.58.2
+          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise installed launch, offline reopening, worker updates, rollback, and gated sales
+        run: |
+          xvfb-run -a node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { spawn } from "node:child_process";
+          import { once } from "node:events";
+          import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+          import { createRequire } from "node:module";
+          import { join } from "node:path";
+          import { setTimeout as delay } from "node:timers/promises";
+
+          const require = createRequire(import.meta.url);
+          const { chromium } = require(join(process.env.RUNNER_TEMP, "playwright/node_modules/playwright"));
+          const root = await mkdtemp(join(process.env.RUNNER_TEMP, "manaspec-offline-"));
+          const origin = "http://127.0.0.1:4173";
+          const scope = origin + "/ManaSpec/react-spike/";
+          const workerUrl = scope + "offline-worker.js";
+          const asset = {
+            id: "offline-printing|foil",
+            scryfall_id: "offline-printing",
+            name: "Synthetic Offline Foil",
+            set_code: "tst",
+            collector_number: "7",
+            finish: "foil",
+            foil: true,
+            plannedQty: 1,
+            entryTarget: 10,
+            currentPrice: null,
+          };
+          const viewportSizes = [
+            { width: 390, height: 844 },
+            { width: 1366, height: 768 },
+            { width: 1920, height: 1080 },
+          ];
+          let server;
+
+          async function startHost() {
+            server = spawn("python3", ["-m", "http.server", "4173", "--bind", "127.0.0.1", "--directory", root], {
+              stdio: "ignore",
+            });
+            const started = performance.now();
+            for (let attempt = 0; attempt < 40; attempt++) {
+              const response = await fetch(scope, { signal: AbortSignal.timeout(500) }).catch(() => null);
+              if (response?.ok) {
+                await response.text();
+                console.log("Loopback ready in " + Math.round(performance.now() - started) + " ms");
+                return;
+              }
+              await delay(100);
+            }
+            throw new Error("The isolated Pages host did not respond");
+          }
+
+          async function stopHost() {
+            if (!server || server.exitCode !== null || server.signalCode !== null) return;
+            const exited = once(server, "exit");
+            server.kill();
+            await exited;
+          }
+
+          async function financialState(page) {
+            return page.evaluate(() => ({
+              cash: localStorage.getItem("cash"),
+              holdings: JSON.parse(localStorage.getItem("specs") || "[]"),
+              trades: JSON.parse(localStorage.getItem("transactions") || "[]"),
+            }));
+          }
+
+          async function waitForWorkerState(readState, message) {
+            const deadline = performance.now() + 12_000;
+            while (performance.now() < deadline) {
+              if (await readState()) return;
+              await delay(100);
+            }
+            throw new Error(message);
+          }
+
+          async function checkShellLifecycle(context, page, note, saved) {
+            const reviewDir = join(root, "ManaSpec", "react-spike");
+            const reviewWorker = join(reviewDir, "offline-worker.js");
+            const recoveryDir = join(root, "ManaSpec", "recovery");
+            const recoveryScope = origin + "/ManaSpec/recovery/";
+            const reviewPrefix = "manaspec-shell:" + scope + ":";
+            const recoveryPrefix = "manaspec-shell:" + recoveryScope + ":";
+            const worker = await readFile(reviewWorker, "utf8");
+
+            await cp(reviewDir, recoveryDir, { recursive: true });
+            await writeFile(join(recoveryDir, "probe.html"), "<title>Synthetic recovery probe</title>");
+            const recovery = await context.newPage();
+            await recovery.goto(recoveryScope + "probe.html");
+            await recovery.evaluate(() => navigator.serviceWorker.register("offline-worker.js"));
+            await recovery.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+            const cacheNames = () => recovery.evaluate(() => caches.keys());
+            const recoveryKeys = (await cacheNames()).filter(key => key.startsWith(recoveryPrefix));
+            const originalKeys = (await cacheNames()).filter(key => key.startsWith(reviewPrefix));
+            assert.equal(recoveryKeys.length, 1);
+            assert.equal(originalKeys.length, 1);
+
+            const revisedWorker = worker.replace(/"version":"[^"]+"/, '"version":"synthetic-upgrade"');
+            assert.notEqual(revisedWorker, worker);
+            await writeFile(reviewWorker, revisedWorker);
+            await page.evaluate(async () => {
+              const registration = await navigator.serviceWorker.getRegistration();
+              await registration.update();
+              location.hash = "/admin";
+            });
+            await page.getByText("Offline launch: Update ready.", { exact: true }).waitFor();
+            const updatedKey = reviewPrefix + "synthetic-upgrade";
+            const waitingKeys = await cacheNames();
+            assert.ok(waitingKeys.includes(updatedKey));
+            assert.ok(waitingKeys.includes(originalKeys[0]));
+            await page.close();
+
+            await waitForWorkerState(() => recovery.evaluate(async ({ scope, updatedKey, oldKey }) => {
+              const registration = await navigator.serviceWorker.getRegistration(scope);
+              const keys = await caches.keys();
+              return registration?.active?.state === "activated" && !registration.waiting
+                && keys.includes(updatedKey) && !keys.includes(oldKey);
+            }, { scope, updatedKey, oldKey: originalKeys[0] }), "The waiting worker did not activate and replace its old cache");
+            const updated = await context.newPage();
+            await updated.goto(scope + "#/radar");
+            await updated.getByRole("button", {
+              name: "Open details for " + asset.name + ", TST #7 · Foil",
+              exact: true,
+            }).click();
+            await updated.getByRole("dialog", { name: asset.name, exact: true })
+              .getByText(note, { exact: true }).waitFor();
+            assert.deepEqual(await financialState(updated), saved);
+
+            await cp("tools/retire-react-offline-worker.js", reviewWorker);
+            const rollbackTitle = "Synthetic rollback landing";
+            await writeFile(join(reviewDir, "index.html"), "<title>" + rollbackTitle + "</title>");
+            await updated.close();
+            const returning = await context.newPage();
+            const firstResponse = await returning.goto(scope);
+            assert.equal(await returning.title(), rollbackTitle);
+            assert.deepEqual(await financialState(returning), saved);
+            console.log("First rollback navigation served by worker: " + firstResponse?.fromServiceWorker());
+
+            await waitForWorkerState(() => recovery.evaluate(async ({ scope, reviewPrefix }) => {
+              const registration = await navigator.serviceWorker.getRegistration(scope);
+              return !registration && !(await caches.keys()).some(key => key.startsWith(reviewPrefix));
+            }, { scope, reviewPrefix }), "Ordinary navigation did not retire the former review worker and caches");
+            await returning.close();
+            const rolledBack = await context.newPage();
+            const response = await rolledBack.goto(scope);
+            assert.equal(await rolledBack.title(), rollbackTitle);
+            assert.equal(response?.fromServiceWorker(), false);
+            assert.equal(await rolledBack.evaluate(() => navigator.serviceWorker.controller), null);
+            assert.deepEqual(await financialState(rolledBack), saved);
+            assert.deepEqual((await cacheNames()).filter(key => key.startsWith(recoveryPrefix)), recoveryKeys);
+            const recoveryEntry = await recovery.evaluate(async key => {
+              const cache = await caches.open(key);
+              return Boolean(await cache.match("index.html"));
+            }, recoveryKeys[0]);
+            assert.equal(recoveryEntry, true);
+            assert.equal(await recovery.evaluate(() => navigator.serviceWorker.controller?.state), "activated");
+            console.log("Worker waited, activated after tab close, and retired only its own scope after ordinary navigation. Recovery cache and portfolio survived.");
+          }
+
+          async function checkEmptyOfflineProfile(browser) {
+            await startHost();
+            const context = await browser.newContext({ viewport: viewportSizes[0] });
+            context.setDefaultTimeout(12_000);
+            try {
+              await context.route(/^https?:\/\/(?!127\.0\.0\.1:4173\/)/, route => route.abort());
+              const firstVisit = await context.newPage();
+              await firstVisit.goto(scope + "#/admin");
+              await firstVisit.getByText("Offline launch: Ready on this device.", { exact: true }).waitFor();
+              await firstVisit.close();
+
+              await stopHost();
+              await assert.rejects(fetch(scope, { signal: AbortSignal.timeout(500) }));
+              const page = await context.newPage();
+              const response = await page.goto(scope + "#/positions");
+              assert.equal(response?.fromServiceWorker(), true);
+              await page.getByText("No watched ideas, holdings, or trades are saved in this browser.", { exact: true }).waitFor();
+              await page.getByText("Record your first holding", { exact: true }).waitFor();
+              const { holdings, trades } = await financialState(page);
+              assert.deepEqual(holdings, []);
+              assert.deepEqual(trades, []);
+              console.log("390x844: an empty profile cold reopened offline and explained that no local portfolio was saved");
+            } finally {
+              await context.close();
+              await stopHost();
+            }
+          }
+
+          async function checkOfflineSale(page, saved) {
+            await stopHost();
+            await assert.rejects(fetch(scope, { signal: AbortSignal.timeout(500) }));
+            const response = await page.reload();
+            assert.equal(response?.fromServiceWorker(), true);
+            const offline = page.getByText("Offline · this browser’s saved data", { exact: true });
+            await offline.waitFor();
+            await page.getByRole("button", {
+              name: "Open details for " + asset.name + ", TST #7 · Foil",
+              exact: true,
+            }).click();
+            const detail = page.getByRole("dialog", { name: asset.name, exact: true });
+            await detail.getByRole("button", { name: "Sell", exact: true }).click();
+            const sale = page.getByRole("dialog", { name: "Record sale", exact: true });
+            await sale.getByText("Owned 1", { exact: true }).waitFor();
+            const price = sale.getByLabel("Gross sale price per unit");
+            await price.fill("8.00");
+            await sale.getByText("Shipping, fees and order details", { exact: true }).click();
+            const fee = sale.getByLabel("Marketplace fee", { exact: true });
+            await fee.fill("1.20");
+            await sale.getByText(/Financial changes are saved only when connected/).waitFor();
+            const confirm = sale.getByRole("button", { name: "Confirm sale", exact: true });
+            assert.equal(await confirm.isDisabled(), true);
+            assert.deepEqual(await financialState(page), saved);
+
+            await startHost();
+            await sale.getByRole("button", { name: "Retry connection", exact: true }).click();
+            await offline.waitFor({ state: "hidden" });
+            assert.equal(await price.inputValue(), "8.00");
+            assert.equal(await fee.inputValue(), "1.20");
+            assert.deepEqual(await financialState(page), saved);
+            await confirm.click();
+            await sale.waitFor({ state: "hidden" });
+
+            const settled = await financialState(page);
+            assert.equal(settled.cash, "101.55");
+            assert.deepEqual(settled.holdings, []);
+            assert.equal(settled.trades.length, 2);
+            const [saleRecord] = settled.trades;
+            assert.equal(saleRecord.type, "SELL");
+            assert.equal(saleRecord.trackedPrintingKey, asset.id);
+            assert.equal(saleRecord.trade.cashCents, 680);
+            assert.equal(saleRecord.costBasisTotal, 5.25);
+            assert.equal(saleRecord.realizedPL, 1.55);
+            await page.reload();
+            await page.getByRole("heading", { name: "Radar", exact: true }).waitFor();
+            assert.deepEqual(await financialState(page), settled);
+          }
+
+          async function checkInstalledLaunch() {
+            await startHost();
+            // Playwright connects through Chromium's private DevTools pipe.
+            const context = await chromium.launchPersistentContext(join(root, "installed-profile"), {
+              headless: false,
+              timeout: 20_000,
+            });
+            let browserSession;
+            let installed = false;
+            try {
+              browserSession = await context.browser().newBrowserCDPSession();
+              context.setDefaultTimeout(12_000);
+              await context.route(/^https?:\/\/(?!127\.0\.0\.1:4173\/)/, route => route.abort());
+              const setup = await context.newPage();
+              await setup.goto(scope + "#/admin");
+              await setup.getByText("Offline launch: Ready on this device.", { exact: true }).waitFor();
+              await setup.evaluate(record => {
+                localStorage.setItem("radar", JSON.stringify([record]));
+                localStorage.setItem("cash", "100");
+              }, asset);
+              const expected = await financialState(setup);
+              const pageSession = await context.newCDPSession(setup);
+              const { appId } = await pageSession.send("Page.getAppId");
+              assert.equal(appId, scope);
+              const { installabilityErrors } = await pageSession.send("Page.getInstallabilityErrors");
+              assert.deepEqual(installabilityErrors, []);
+              await browserSession.send("PWA.install", { manifestId: appId, installUrlOrBundleUrl: scope });
+              installed = true;
+              // CDP installation uses a browser tab until the user display mode is selected.
+              await browserSession.send("PWA.changeAppUserSettings", { manifestId: appId, displayMode: "standalone" });
+              for (const page of context.pages()) {
+                if (page.url().startsWith(scope)) await page.close();
+              }
+
+              await stopHost();
+              await assert.rejects(fetch(scope, { signal: AbortSignal.timeout(500) }));
+              const launched = context.waitForEvent("page");
+              const [page, { targetId }] = await Promise.all([
+                launched,
+                browserSession.send("PWA.launch", { manifestId: appId }),
+              ]);
+              assert.ok(targetId);
+              await page.getByText("Offline · this browser’s saved data", { exact: true }).waitFor();
+              assert.equal(page.url().split("#")[0], scope);
+              assert.equal(await page.evaluate(() => matchMedia("(display-mode: standalone)").matches), true);
+              assert.equal(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL), workerUrl);
+              assert.ok(await page.evaluate(() => performance.getEntriesByType("navigation")[0].workerStart > 0));
+              await page.getByRole("navigation", { name: "Main navigation" })
+                .getByRole("link", { name: "Radar", exact: true }).click();
+              await page.getByRole("button", {
+                name: "Open details for " + asset.name + ", TST #7 · Foil",
+                exact: true,
+              }).click();
+              await page.getByRole("dialog", { name: asset.name, exact: true })
+                .getByText("Unpriced", { exact: true }).waitFor();
+              assert.deepEqual(await financialState(page), expected);
+              console.log("Installed standalone Chromium launched at the manifest start URL with the host stopped and preserved the exact saved foil.");
+            } finally {
+              try {
+                if (installed) await browserSession.send("PWA.uninstall", { manifestId: scope });
+              } finally {
+                await context.close();
+                await stopHost();
+              }
+            }
+          }
+
+          let browser;
+          try {
+            await mkdir(join(root, "ManaSpec"));
+            await cp("react-spike", join(root, "ManaSpec", "react-spike"), { recursive: true });
+            const launchStarted = performance.now();
+            browser = await chromium.launch();
+            console.log("Chromium launched in " + Math.round(performance.now() - launchStarted) + " ms");
+
+            await checkInstalledLaunch();
+            await checkEmptyOfflineProfile(browser);
+
+            for (const viewport of viewportSizes) {
+              await startHost();
+              const context = await browser.newContext({ viewport });
+              context.setDefaultTimeout(12_000);
+              const errors = [];
+              try {
+                await context.route(/^https?:\/\/(?!127\.0\.0\.1:4173\/)/, route => route.abort());
+                const page = await context.newPage();
+                page.on("pageerror", error => errors.push(error.message));
+                await page.goto(scope + "#/admin");
+                await page.getByText("Offline launch: Ready on this device.", { exact: true }).waitFor();
+                assert.equal(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL), workerUrl);
+                await page.evaluate(record => {
+                  localStorage.setItem("radar", JSON.stringify([record]));
+                  localStorage.setItem("cash", "100");
+                }, asset);
+                await page.close();
+
+                await stopHost();
+                await assert.rejects(fetch(scope, { signal: AbortSignal.timeout(500) }));
+                const reopened = await context.newPage();
+                reopened.on("pageerror", error => errors.push(error.message));
+                const response = await reopened.goto(scope + "#/radar");
+                assert.equal(response?.status(), 200);
+                assert.equal(response.fromServiceWorker(), true);
+                const offline = reopened.getByText("Offline · this browser’s saved data", { exact: true });
+                await offline.waitFor();
+                const details = reopened.getByRole("button", {
+                  name: "Open details for " + asset.name + ", TST #7 · Foil",
+                  exact: true,
+                });
+                await details.click();
+                let detail = reopened.getByRole("dialog", { name: asset.name, exact: true });
+                await detail.getByText("Unpriced", { exact: true }).waitFor();
+                const note = "Synthetic note saved while disconnected";
+                await detail.getByPlaceholder("Add note", { exact: true }).fill(note);
+                await detail.getByRole("button", { name: "Add Note", exact: true }).click();
+                await detail.getByText(note, { exact: true }).waitFor();
+                await reopened.reload();
+                await offline.waitFor();
+                await details.click();
+                detail = reopened.getByRole("dialog", { name: asset.name, exact: true });
+                await detail.getByText(note, { exact: true }).waitFor();
+
+                await detail.getByRole("button", { name: "Record buy", exact: true }).click();
+                const trade = reopened.getByRole("dialog", { name: "Record buy", exact: true });
+                const price = trade.getByLabel("Purchase price per unit");
+                await price.fill("5.25");
+                await trade.getByText(/Financial changes are saved only when connected/).waitFor();
+                const confirm = trade.getByRole("button", { name: "Confirm buy", exact: true });
+                assert.equal(await confirm.isDisabled(), true);
+                assert.deepEqual(await financialState(reopened), { cash: "100", holdings: [], trades: [] });
+
+                await startHost();
+                await trade.getByRole("button", { name: "Retry connection", exact: true }).click();
+                await offline.waitFor({ state: "hidden" });
+                assert.equal(await price.inputValue(), "5.25");
+                assert.deepEqual(await financialState(reopened), { cash: "100", holdings: [], trades: [] });
+                await confirm.click();
+                await trade.waitFor({ state: "hidden" });
+                const saved = await financialState(reopened);
+                assert.equal(saved.cash, "94.75");
+                assert.equal(saved.trades.length, 1);
+                assert.equal(saved.holdings.length, 1);
+                assert.equal(saved.holdings[0].finish, "foil");
+                assert.equal(saved.holdings[0].scryfall_id, asset.scryfall_id);
+                console.log(viewport.width + "x" + viewport.height + ": worker cold reopen, offline note reload, and explicit reconnect buy passed");
+                if (viewport.width === 1920) {
+                  await checkShellLifecycle(context, reopened, note, saved);
+                } else {
+                  await checkOfflineSale(reopened, saved);
+                  console.log(viewport.width + "x" + viewport.height + ": offline sale blocked; reconnect retained the draft; one explicit sale persisted after reload");
+                }
+                assert.deepEqual(errors, []);
+              } finally {
+                await context.close();
+                await stopHost();
+              }
+            }
+          } finally {
+            await browser?.close();
+            await stopHost();
+            await rm(root, { recursive: true, force: true });
+          }
+          JS

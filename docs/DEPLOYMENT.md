@@ -79,6 +79,16 @@ npm run analyze          # if bundle analysis is adopted
 
 Run commands from `react-app/`. Dex uses the developer workflow; users opening the committed artifact do not.
 
+## Offline access in the React candidate
+
+Issue #32 adds an installable web manifest and service worker to the normal, Pages and canonical builds. Each worker is scoped to its build directory. The offline shell includes the entry document, local icons, CSS, and eager and lazy application assets. A successful first load and cache installation are required. Admin reports offline launch readiness. The portable file and Vite development mode skip service-worker registration.
+
+Navigation to the scoped entry tries the host first and falls back to the installed shell on a network error or timeout. The worker serves only allowlisted shell files from its cache. It leaves the reachability manifest, remote requests and backup files on their normal paths. A pending release activates when all tabs in that scope close. Installation of a new release must finish before it can replace the old worker.
+
+Existing browser storage is the local portfolio. Its existing save, stale-tab checks and backup format apply online and offline. Cache eviction can remove offline launch independently of the portfolio. Clearing site data may remove both. Local edits save directly on this device and have no synchronization queue. When connectivity returns, retry an interrupted financial action explicitly. The host probe verifies reachability, while provider failures remain independently visible.
+
+For an authorized rollback to a build without offline support, retain a retiring worker at the old worker URL, including when removing the review subpath. The guarded vanilla rollback package includes this worker at its canonical-root URL. It unregisters itself and removes only the shell caches for its scope. Recovery packaging remains separate. Visit the rolled-back scope online to receive the retirement update before relying on the rollback. This procedure does not clear browser storage or repair incompatible portfolio data.
+
 ## Open ManaSpec Locally Without npm
 
 Open the stable portable entry:

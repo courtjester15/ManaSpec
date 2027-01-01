@@ -339,3 +339,15 @@ footer {
 .trade-amounts div { display:flex; justify-content:space-between; gap:12px; }
 .trade-amounts dd { margin:0; text-align:right; font-weight:600; overflow-wrap:anywhere; }
 .trade-error { margin:0; }
+
+.offline-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.offline-banner p {
+  margin: 0.25rem 0 0;
+}
