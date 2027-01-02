@@ -217,6 +217,110 @@ jobs:
             return { corrected, correctedPath };
           }
 
+          async function verifyExitResearch(page, product) {
+            await goTo(page, "Positions");
+            const positions = page.locator('[aria-label="Owned Positions"]');
+            const beforeResearch = await storageSnapshot(page);
+            await positions.getByText(product.name, { exact: true }).click();
+            const detail = page.getByRole("dialog", { name: product.name });
+            await detail.getByText(product.mtgjson_uuid, { exact: false }).waitFor();
+            const evidence = detail.getByRole("region", { name: "Market evidence" });
+            const addObservation = evidence.getByRole("button", { name: "Add observation" });
+            await addObservation.press("Enter");
+            const observation = page.getByRole("dialog", { name: "Save market evidence" });
+            await observation.locator("input:focus").and(observation.getByLabel("Source", { exact: true })).waitFor();
+            await observation.getByLabel("Source", { exact: true }).fill("Synthetic dated market check");
+            await observation.getByLabel("Observed date and time").fill("2026-11-15T12:00");
+            await observation.getByLabel("Market price (USD)").fill("140.00");
+            await observation.getByLabel("Your confidence").selectOption("medium");
+            await observation.getByRole("button", { name: "Save evidence" }).click();
+            await observation.waitFor({ state: "hidden" });
+            await evidence.getByText(/Synthetic dated market check.*Confidence: medium/).waitFor();
+            await evidence.getByText("Unavailable", { exact: true }).waitFor();
+            await detail.getByRole("button", { name: "Close", exact: true }).click();
+            await detail.waitFor({ state: "hidden" });
+
+            const compare = positions.getByRole("button", { name: "Compare exits", exact: true });
+            const desk = page.getByRole("dialog", { name: "Compare exits" });
+            const quantity = desk.getByLabel("Quantity to compare");
+            await compare.press("Enter");
+            await desk.locator("input:focus").and(quantity).waitFor();
+            await quantity.press("Escape");
+            await desk.waitFor({ state: "hidden" });
+            await positions.locator("button:focus").and(compare).waitFor();
+            await compare.press("Enter");
+
+            const cash = desk.getByRole("region", { name: "Exit route 1" });
+            const credit = desk.getByRole("region", { name: "Exit route 2" });
+            const saleAction = { name: "Record actual cash sale…" };
+            assert.equal(await cash.getByRole("button", saleAction).isDisabled(), true, "Unknown route cannot prefill a sale");
+            await quantity.fill("1");
+            await cash.getByLabel("Channel / route name").fill("Synthetic cash marketplace");
+            await cash.getByLabel("Price per unit (USD)").fill("160.00");
+            await cash.getByText("Fees and shipping assumptions", { exact: true }).click();
+            await cash.getByLabel("Estimated marketplace fee %").fill("10");
+            await cash.getByLabel("Shipping / postage paid").fill("5.00");
+            await credit.getByLabel("Channel / route name").fill("Synthetic credit buylist");
+            await credit.getByLabel("Payout").selectOption("credit");
+            await credit.getByLabel("Price per unit (USD)").fill("180.00");
+
+            const amount = (section, label) => section.locator("dt").and(section.getByText(label, { exact: true })).locator("xpath=following-sibling::dd[1]");
+            assert.equal(await amount(cash, "Estimated net cash").innerText(), "$139.00");
+            assert.equal(await amount(cash, "Allocated owned basis").innerText(), "$123.00");
+            assert.equal(await amount(cash, "Estimated profit / loss").innerText(), "$16.00");
+            assert.equal(await amount(credit, "Credit face value less cash costs").innerText(), "$180.00");
+            assert.equal(await credit.getByRole("button", saleAction).isDisabled(), true, "Store credit cannot prefill a cash sale");
+
+            for (const size of [{ width: 390, height: 844 }, { width: 1920, height: 1080 }, viewport]) {
+              await page.setViewportSize(size);
+              assert.ok(await desk.evaluate(dialog => {
+                const { left, right } = dialog.getBoundingClientRect();
+                const body = dialog.querySelector(".react-modal-body");
+                return left >= 0 && right <= innerWidth && body.scrollWidth <= body.clientWidth + 1;
+              }), `Exit comparison overflows at ${size.width}px`);
+            }
+
+            await desk.getByRole("button", { name: "Save research" }).click();
+            await desk.getByRole("status").getByText(/Comparison saved as research/).waitFor();
+            const { marketObservations, ...afterResearch } = await storageSnapshot(page);
+            const { marketObservations: previousResearch, ...before } = beforeResearch;
+            assert.deepEqual(afterResearch, before, "Research can change only marketObservations");
+            assert.equal(JSON.parse(previousResearch ?? "[]").length, 0);
+            const [exitRecord, marketRecord] = JSON.parse(marketObservations);
+            for (const record of [exitRecord, marketRecord]) {
+              assert.equal(record.assetKey, product.assetKey);
+              assert.equal(record.mtgjson_uuid, product.mtgjson_uuid);
+            }
+            assert.equal(marketRecord.researchType, "market");
+            assert.equal(marketRecord.marketPrice, 140);
+            assert.equal(marketRecord.nmLow, null);
+            assert.equal(exitRecord.researchType, "exit");
+            assert.equal(exitRecord.quantity, 1);
+            console.log("Exact sealed market evidence and two exit routes persisted without changing financial state.");
+
+            await page.reload();
+            await compare.press("Enter");
+            await desk.getByText(/Loaded saved research/).waitFor();
+            assert.equal(await amount(cash, "Estimated net cash").innerText(), "$139.00");
+            const beforeDraft = await storageSnapshot(page);
+            await cash.getByRole("button", saleAction).press("Enter");
+            await desk.waitFor({ state: "hidden" });
+            const sale = page.getByRole("dialog", { name: "Record sale" });
+            const price = sale.getByLabel("Gross sale price per unit");
+            await sale.locator("input:focus").and(price).waitFor();
+            assert.equal(await price.inputValue(), "160.00");
+            assert.equal(await sale.getByLabel("Quantity", { exact: true }).inputValue(), "1");
+            assert.equal(await sale.getByLabel("Sale channel").inputValue(), "Synthetic cash marketplace");
+            assert.equal(await amount(sale, "Net received").innerText(), "$139.00");
+            assert.equal(await amount(sale, "Allocated weighted basis").innerText(), "$123.00");
+            assert.equal(await amount(sale, "Realized gain / loss").innerText(), "$16.00");
+            assert.deepEqual(await storageSnapshot(page), beforeDraft, "Handoff cannot record a sale");
+            await price.press("Escape");
+            await sale.waitFor({ state: "hidden" });
+            assert.deepEqual(await storageSnapshot(page), beforeDraft, "Cancel preserves cash, holdings, history and research");
+            console.log("Keyboard handoff focused the sale price and preserved the portfolio through cancellation.");
+          }
+
           async function main() {
             const start = performance.now();
             const browser = await chromium.launch();
@@ -330,6 +434,7 @@ jobs:
               await correctedRecovery.reload();
               const roundTrip = await exportBackup(correctedRecovery, join(process.env.RUNNER_TEMP, "portable-reversal-restored.json"));
               assert.deepEqual(roundTrip.data, corrected.data);
+              await verifyExitResearch(correctedRecovery, product);
               assert.deepEqual(errors, []);
               console.log("A fresh profile restored the corrected portfolio and complete audit trail.");
             } catch (error) {
