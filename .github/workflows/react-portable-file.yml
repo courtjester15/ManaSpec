@@ -30,7 +30,7 @@ jobs:
         run: |
           node <<'JS'
           const assert = require("node:assert/strict");
-          const { readFile } = require("node:fs/promises");
+          const { readFile, writeFile } = require("node:fs/promises");
           const { join, resolve } = require("node:path");
           const { performance } = require("node:perf_hooks");
           const { pathToFileURL } = require("node:url");
@@ -217,6 +217,235 @@ jobs:
             return { corrected, correctedPath };
           }
 
+          async function verifyExitResearch(page, product) {
+            await goTo(page, "Positions");
+            const positions = page.locator('[aria-label="Owned Positions"]');
+            const beforeResearch = await storageSnapshot(page);
+            await positions.getByText(product.name, { exact: true }).click();
+            const detail = page.getByRole("dialog", { name: product.name });
+            await detail.getByText(product.mtgjson_uuid, { exact: false }).waitFor();
+            const evidence = detail.getByRole("region", { name: "Market evidence" });
+            const addObservation = evidence.getByRole("button", { name: "Add observation" });
+            await addObservation.press("Enter");
+            const observation = page.getByRole("dialog", { name: "Save market evidence" });
+            await observation.locator("input:focus").and(observation.getByLabel("Source", { exact: true })).waitFor();
+            await observation.getByLabel("Source", { exact: true }).fill("Synthetic dated market check");
+            await observation.getByLabel("Observed date and time").fill("2026-11-15T12:00");
+            await observation.getByLabel("Market price (USD)").fill("140.00");
+            await observation.getByLabel("Your confidence").selectOption("medium");
+            await observation.getByRole("button", { name: "Save evidence" }).click();
+            await observation.waitFor({ state: "hidden" });
+            await evidence.getByText(/Synthetic dated market check.*Confidence: medium/).waitFor();
+            await evidence.getByText("Unavailable", { exact: true }).waitFor();
+            await detail.getByRole("button", { name: "Close", exact: true }).click();
+            await detail.waitFor({ state: "hidden" });
+
+            const compare = positions.getByRole("button", { name: "Compare exits", exact: true });
+            const desk = page.getByRole("dialog", { name: "Compare exits" });
+            const quantity = desk.getByLabel("Quantity to compare");
+            await compare.press("Enter");
+            await desk.locator("input:focus").and(quantity).waitFor();
+            await quantity.press("Escape");
+            await desk.waitFor({ state: "hidden" });
+            await positions.locator("button:focus").and(compare).waitFor();
+            await compare.press("Enter");
+
+            const cash = desk.getByRole("region", { name: "Exit route 1" });
+            const credit = desk.getByRole("region", { name: "Exit route 2" });
+            const saleAction = { name: "Record actual cash sale…" };
+            assert.equal(await cash.getByRole("button", saleAction).isDisabled(), true, "Unknown route cannot prefill a sale");
+            await quantity.fill("1");
+            await cash.getByLabel("Channel / route name").fill("Synthetic cash marketplace");
+            await cash.getByLabel("Price per unit (USD)").fill("160.00");
+            await cash.getByText("Fees and shipping assumptions", { exact: true }).click();
+            await cash.getByLabel("Estimated marketplace fee %").fill("10");
+            await cash.getByLabel("Shipping / postage paid").fill("5.00");
+            await credit.getByLabel("Channel / route name").fill("Synthetic credit buylist");
+            await credit.getByRole("combobox", { name: /^Payout/ }).selectOption("credit");
+            await credit.getByLabel("Price per unit (USD)").fill("180.00");
+
+            const amount = (section, label) => section.locator("dt").and(section.getByText(label, { exact: true })).locator("xpath=following-sibling::dd[1]");
+            assert.equal(await amount(cash, "Estimated net cash").innerText(), "$139.00");
+            assert.equal(await amount(cash, "Allocated owned basis").innerText(), "$123.00");
+            assert.equal(await amount(cash, "Estimated profit / loss").innerText(), "$16.00");
+            assert.equal(await amount(credit, "Credit face value less cash costs").innerText(), "$180.00");
+            assert.equal(await credit.getByRole("button", saleAction).isDisabled(), true, "Store credit cannot prefill a cash sale");
+
+            for (const size of [{ width: 390, height: 844 }, { width: 1920, height: 1080 }, viewport]) {
+              await page.setViewportSize(size);
+              assert.ok(await desk.evaluate(dialog => {
+                const { left, right } = dialog.getBoundingClientRect();
+                const body = dialog.querySelector(".react-modal-body");
+                return left >= 0 && right <= innerWidth && body.scrollWidth <= body.clientWidth + 1;
+              }), `Exit comparison overflows at ${size.width}px`);
+            }
+
+            await desk.getByRole("button", { name: "Save research" }).click();
+            await desk.getByRole("status").filter({ hasText: "Comparison saved as research" }).waitFor();
+            const { marketObservations, ...afterResearch } = await storageSnapshot(page);
+            const { marketObservations: previousResearch, ...before } = beforeResearch;
+            assert.deepEqual(afterResearch, before, "Research can change only marketObservations");
+            assert.equal(JSON.parse(previousResearch ?? "[]").length, 0);
+            const [exitRecord, marketRecord] = JSON.parse(marketObservations);
+            for (const record of [exitRecord, marketRecord]) {
+              assert.equal(record.assetKey, product.assetKey);
+              assert.equal(record.mtgjson_uuid, product.mtgjson_uuid);
+            }
+            assert.equal(marketRecord.researchType, "market");
+            assert.equal(marketRecord.marketPrice, 140);
+            assert.equal(marketRecord.nmLow, null);
+            assert.equal(exitRecord.researchType, "exit");
+            assert.equal(exitRecord.quantity, 1);
+            console.log("Exact sealed market evidence and two exit routes persisted without changing financial state.");
+
+            await page.reload();
+            await compare.press("Enter");
+            await desk.getByText(/Loaded saved research/).waitFor();
+            assert.equal(await amount(cash, "Estimated net cash").innerText(), "$139.00");
+            const beforeDraft = await storageSnapshot(page);
+            await cash.getByRole("button", saleAction).press("Enter");
+            await desk.waitFor({ state: "hidden" });
+            const sale = page.getByRole("dialog", { name: "Record sale" });
+            const price = sale.getByLabel("Gross sale price per unit");
+            await sale.locator("input:focus").and(price).waitFor();
+            assert.equal(await price.inputValue(), "160.00");
+            assert.equal(await sale.getByLabel("Quantity", { exact: true }).inputValue(), "1");
+            assert.equal(await sale.getByLabel("Sale channel").inputValue(), "Synthetic cash marketplace");
+            assert.equal(await amount(sale, "Net received").innerText(), "$139.00");
+            assert.equal(await amount(sale, "Allocated weighted basis").innerText(), "$123.00");
+            assert.equal(await amount(sale, "Realized gain / loss").innerText(), "$16.00");
+            assert.deepEqual(await storageSnapshot(page), beforeDraft, "Handoff cannot record a sale");
+            await price.press("Escape");
+            await sale.waitFor({ state: "hidden" });
+            assert.deepEqual(await storageSnapshot(page), beforeDraft, "Cancel preserves cash, holdings, history and research");
+            console.log("Keyboard handoff focused the sale price and preserved the portfolio through cancellation.");
+          }
+
+          async function verifySinglePrintingResearch(page, seed) {
+            const card = {
+              id: "11111111-1111-4111-8111-111111111111",
+              oracle_id: "22222222-2222-4222-8222-222222222222",
+              name: "Synthetic Archive Mage",
+              set: "tst",
+              set_name: "Synthetic Standard",
+              collector_number: "101",
+              released_at: "2025-01-01",
+              finishes: ["nonfoil", "foil"],
+              prices: { usd: "10.00", usd_foil: "500.00" },
+            };
+            const premium = {
+              ...card,
+              id: "33333333-3333-4333-8333-333333333333",
+              set: "pre",
+              set_name: "Synthetic Premium",
+              collector_number: "42",
+              finishes: ["foil", "etched"],
+              prices: { usd_foil: "450.00", usd_etched: null },
+            };
+            await page.route(url =>
+              url.origin === "https://api.scryfall.com" &&
+              url.pathname === "/cards/search" &&
+              url.searchParams.get("q") === `oracleid:${card.oracle_id}`,
+              route => route.fulfill({ json: { object: "list", data: [card, premium] } }));
+            const watched = {
+              id: card.id, scryfall_id: card.id, oracle_id: card.oracle_id, name: card.name,
+              finish: "nonfoil", foil: false, set_code: "TST", set_name: card.set_name,
+              collector_number: card.collector_number, finishes: card.finishes, plannedQty: 1,
+              currentPrice: 10,
+            };
+            const seedPath = join(process.env.RUNNER_TEMP, "portable-single-evidence-input.json");
+            await writeFile(seedPath, JSON.stringify({ ...seed, data: { ...seed.data, radar: [watched] } }));
+            await restore(page, seedPath);
+            await goTo(page, "Radar");
+
+            const radar = page.locator('[aria-label="Radar ideas"]');
+            const detail = page.getByRole("dialog", { name: card.name, exact: true });
+            const trackedEvidence = detail.getByRole("region", { name: "Market evidence" });
+            const openComparables = detail.getByRole("button", { name: /^Comparable Printings/ });
+            const comparables = page.getByRole("dialog", { name: `${card.name} · Comparable Printings` });
+            const printing = label => comparables.locator(".comparable-evidence").filter({
+              has: page.getByRole("link", { name: label, exact: true }),
+            });
+            const nonfoil = printing("Synthetic Standard · TST #101 · nonfoil");
+            const foil = printing("Synthetic Standard · TST #101 · foil");
+            const premiumFoil = printing("Synthetic Premium · PRE #42 · foil");
+            const etched = printing("Synthetic Premium · PRE #42 · etched");
+            const evidence = row => row.getByRole("region", { name: "Market evidence" });
+            async function save(panel, source, price, low = "") {
+              await panel.getByRole("button", { name: "Add observation" }).press("Enter");
+              const form = page.getByRole("dialog", { name: "Save market evidence" });
+              const sourceInput = form.getByLabel("Source", { exact: true });
+              await form.locator("input:focus").and(sourceInput).waitFor();
+              await sourceInput.fill(source);
+              await form.getByLabel("Observed date and time").fill("2025-01-01T12:00");
+              await form.getByLabel("Market price (USD)").fill(price);
+              await form.getByLabel("Lowest relevant NM listing (USD)").fill(low);
+              await form.getByRole("button", { name: "Save evidence" }).click();
+              await form.waitFor({ state: "hidden" });
+            }
+            async function openTrackedPrinting() {
+              await radar.getByText(card.name, { exact: true }).click();
+              await detail.getByText("TST #101 · Nonfoil", { exact: true }).waitFor();
+            }
+            async function openComparison() {
+              await openComparables.press("Enter");
+              try {
+              await foil.getByText("Scryfall reference $500.00", { exact: true }).waitFor();
+            } catch (error) {
+              console.error("Comparable printings:", await comparables.ariaSnapshot());
+              throw error;
+            }
+              await premiumFoil.getByText("Scryfall reference $450.00", { exact: true }).waitFor();
+              await etched.getByText("Scryfall reference Unavailable", { exact: true }).waitFor();
+              await premiumFoil.getByText(/Same card · treatment, supply and release age may differ/).waitFor();
+            }
+            async function expand(row) {
+              await row.getByText("Observe and compare this exact printing", { exact: true }).press("Enter");
+            }
+
+            const { marketObservations: previous, ...before } = await storageSnapshot(page);
+            assert.deepEqual(JSON.parse(previous ?? "[]"), []);
+            await openTrackedPrinting();
+            await save(trackedEvidence, "Synthetic nonfoil market check", "10", "14");
+            await trackedEvidence.locator("p").filter({ hasText: /Synthetic nonfoil market check.*Stale/ }).waitFor();
+
+            await openComparison();
+            await expand(foil);
+            await evidence(foil).getByText(/No saved evidence/).waitFor();
+            await save(evidence(foil), "Synthetic standard foil market check", "500");
+            await evidence(foil).getByText("Unavailable", { exact: true }).waitFor();
+            await expand(premiumFoil);
+            await evidence(premiumFoil).getByText(/No saved evidence/).waitFor();
+            await save(evidence(premiumFoil), "Synthetic premium foil market check", "450", "475");
+            await expand(etched);
+            await evidence(etched).getByText(/No saved evidence/).waitFor();
+            await evidence(etched).getByText(/Etched requires its own quote/).waitFor();
+
+            const { marketObservations, ...after } = await storageSnapshot(page);
+            assert.deepEqual(after, before, "Comparable evidence may change only marketObservations");
+            const records = JSON.parse(marketObservations);
+            assert.deepEqual(records.map(row => [row.scryfall_id, row.finish, row.marketPrice, row.nmLow]), [
+              [premium.id, "foil", 450, 475],
+              [card.id, "foil", 500, null],
+              [card.id, "nonfoil", 10, 14],
+            ]);
+            assert.equal(new Set(records.map(row => row.assetKey)).size, 3);
+
+            await page.reload();
+            await openTrackedPrinting();
+            await trackedEvidence.locator("p").filter({ hasText: /Synthetic nonfoil market check/ }).waitFor();
+            await openComparison();
+            for (const [row, source] of [
+              [nonfoil, /Synthetic nonfoil market check/],
+              [foil, /Synthetic standard foil market check/],
+              [premiumFoil, /Synthetic premium foil market check/],
+            ]) {
+              await expand(row);
+              await evidence(row).locator("p").filter({ hasText: source }).waitFor();
+            }
+            console.log("Singles research preserved three exact printing/finish records after reload; unsupported etched and missing NM stayed unavailable.");
+          }
+
           async function main() {
             const start = performance.now();
             const browser = await chromium.launch();
@@ -330,8 +559,12 @@ jobs:
               await correctedRecovery.reload();
               const roundTrip = await exportBackup(correctedRecovery, join(process.env.RUNNER_TEMP, "portable-reversal-restored.json"));
               assert.deepEqual(roundTrip.data, corrected.data);
-              assert.deepEqual(errors, []);
+              await verifyExitResearch(correctedRecovery, product);
               console.log("A fresh profile restored the corrected portfolio and complete audit trail.");
+              await correctedRecovery.context().close();
+              const singles = await openPortable(browser, errors);
+              await verifySinglePrintingResearch(singles, seed);
+              assert.deepEqual(errors, []);
             } catch (error) {
               if (errors.length) console.error("Browser errors:", errors);
               throw error;
