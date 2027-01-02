@@ -16,6 +16,8 @@ The owner-approved [Epic #26](https://github.com/courtjester15/ManaSpec/issues/2
 
 **2026-11-11 owner-authorized sprint:** #36 market intelligence → #43 exit comparison → #30 progressive workflow now have a dependent React implementation on PR #38 ancestry. Manual evidence, exact printing research, route-level net/break-even and direct sale handoff, optional discovery thesis/direct buy and Essentials/detail table views are implemented. [Evidence and outstanding UI acceptance](audits/market-exit-workflow-2026-11-11.md). These Issues remain open; browser attachment blocks interactive desktop/mobile/keyboard proof. No #29 ledger migration or #27/#38 gate bypass.
 
+**2026-12-01:** [#31](https://github.com/courtjester15/ManaSpec/issues/31) has a React candidate for phone and small-tablet workflows on the market/exit branch ancestry. [Implementation evidence and remaining acceptance](audits/issue-31-mobile-workflows-2026-12-01.md).
+
 This is **directional sequencing**, not an executable work-order list. The active queue and approved GitHub Issues own current action; the older phases/checklists below provide context but are not standing instructions to build every unchecked item. Completed milestone detail lives in `REACT_SPIKE_PROGRESS.md`, PRs, and Git history.
 
 Use [PARKING_LOT.md](PARKING_LOT.md) for promising ideas that still need validation, workflow testing, prioritization, or a product decision.

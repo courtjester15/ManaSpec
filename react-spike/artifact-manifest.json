@@ -34,29 +34,29 @@
       "bytes": 1502661,
       "sha256": "370f1a5a04dea94918374cb3d71739ede556f89703c235d57f2498d24a5a146a"
     },
-    "assets/index-d2n3CQwS.js": {
-      "bytes": 655149,
-      "sha256": "796a88e9faaa328beda18767a55930c7722ebf342f3474c49f03eb4120f73823"
+    "assets/index-BRAoqde1.js": {
+      "bytes": 659560,
+      "sha256": "9dff8db5861c28474bb0fc0003b55542dfa355f584c1a4e1ef5193668a560d0a"
     },
-    "assets/index-d2n3CQwS.js.map": {
-      "bytes": 2811231,
-      "sha256": "e7af7df9ed9839230cc6045ecdfff7139adf191ca24513df81d4a3d03f1c88cf"
+    "assets/index-BRAoqde1.js.map": {
+      "bytes": 2823404,
+      "sha256": "c3a17912a580cadecf6f1002a1454d451f87e8a47a6e2ffd752b69533df923dd"
     },
-    "assets/index-D8FwzYwg.css": {
-      "bytes": 138649,
-      "sha256": "35276c8713f017b73e99664e403a257004623ad5ef13c3c2fa936314d275696b"
+    "assets/index-Dxsyexhz.css": {
+      "bytes": 142958,
+      "sha256": "93a17cfebf08f592c12016272ca1bd2fe9b1d3c4d83dbef989cca2f31e007dcb"
     },
     "assets/manaspec-mark-C1H8lgsP.png": {
       "bytes": 222812,
       "sha256": "f64369da5823d28735c0c185d4553b2838a22387b91dfb992f32c212b3c31498"
     },
-    "assets/PriceHistory-BC7fchoG.js": {
+    "assets/PriceHistory-1V2yja2y.js": {
       "bytes": 174514,
-      "sha256": "06eb5585506988d7d26c55cb3975ba5bfc5df610d0911534e39057c71a1429d9"
+      "sha256": "05bf48b305aa270f7ad57d8e9926aacd3a22c16128979125f234c915616ae270"
     },
-    "assets/PriceHistory-BC7fchoG.js.map": {
+    "assets/PriceHistory-1V2yja2y.js.map": {
       "bytes": 777892,
-      "sha256": "da614cbeb699929f66afd74a550da8e9466c322751c343fed113992e208b5433"
+      "sha256": "9b96b2dc26f04069050680f70a141ca9d5719e8fc573ec317fe8d69970e0530e"
     },
     "assets/sealed-catalog-dPJfWl6u.js": {
       "bytes": 1735786,
@@ -68,7 +68,7 @@
     },
     "index.html": {
       "bytes": 818,
-      "sha256": "7a0c3fc503ee7abe4d745f69cd92f20ef6df5bd4c7f80b7feb30a9272bda6a07"
+      "sha256": "4fe5010009b4e5cc5089de5b2c5ae643269b8bd1ebc950fe2c175828eee57edf"
     }
   }
 }
