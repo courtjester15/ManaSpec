@@ -402,7 +402,7 @@ jobs:
             assert.deepEqual(JSON.parse(previous ?? "[]"), []);
             await openTrackedPrinting();
             await save(trackedEvidence, "Synthetic nonfoil market check", "10", "14");
-            await trackedEvidence.getByText(/Synthetic nonfoil market check.*Stale/).waitFor();
+            await trackedEvidence.locator("p").filter({ hasText: /Synthetic nonfoil market check.*Stale/ }).waitFor();
 
             await openComparison();
             await expand(foil);
@@ -428,7 +428,7 @@ jobs:
 
             await page.reload();
             await openTrackedPrinting();
-            await trackedEvidence.getByText(/Synthetic nonfoil market check/).waitFor();
+            await trackedEvidence.locator("p").filter({ hasText: /Synthetic nonfoil market check/ }).waitFor();
             await openComparison();
             for (const [row, source] of [
               [nonfoil, /Synthetic nonfoil market check/],
@@ -436,7 +436,7 @@ jobs:
               [premiumFoil, /Synthetic premium foil market check/],
             ]) {
               await expand(row);
-              await evidence(row).getByText(source).waitFor();
+              await evidence(row).locator("p").filter({ hasText: source }).waitFor();
             }
             console.log("Singles research preserved three exact printing/finish records after reload; unsupported etched and missing NM stayed unavailable.");
           }
