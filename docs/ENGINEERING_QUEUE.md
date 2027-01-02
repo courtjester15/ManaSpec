@@ -1,0 +1,27 @@
+# ManaSpec engineering queue
+
+Jason and Pete approved these standing operating principles on December 23, 2026. Follow [the contributor workflow](WORKFLOW.md) and the current approved issue when applying them.
+
+## Choose work that moves the product forward
+
+- Finish, test, review and reconcile work already in progress. Prefer the existing issue, branch and PR when they cover the outcome. Propose another PR only for a distinct, reviewable outcome with its own scope.
+- Independently handle routine engineering decisions. When the highest-priority task is blocked, advance the next unblocked approved task. Group recurring blockers by cause, reproduce them, and investigate a root fix or a controlled experiment with an explicit success criterion.
+- Keep improving CSS ownership, code maintainability, dependencies, performance, accessibility and regression coverage. Review architecture and competitors when the findings can inform a real workflow. Use a baseline and an observable result, such as fewer conflicting style rules, a reproduced regression passing, or a measured interaction improvement.
+- Reassess the [roadmap](ROADMAP.md) during the weekly review and after a milestone or significant new evidence. ManaSpec is a speculation-first product. Help a new user make and understand a first spec, and give experienced MTG speculators reliable evidence, exact assets, cost basis and exit decisions through the same workflows.
+- Follow the existing local-first data, exact-identity, pricing, synthetic-fixture, deployment, rollback and owner-approval rules. Progress depends on demonstrated acceptance and safety on the intended revision.
+
+## Keep each run focused and recoverable
+
+1. Start in a fresh session. Read the issue, current PR head, applicable docs, and latest concise checkpoint before choosing the next action. The 20-minute schedule determines when sessions can launch. An active session can continue past another launch. Aim to leave a checkpoint around the evening wrap-up.
+2. Allow one engineering writer at a time across the local ManaSpec checkout and its worktrees. Before the first edit, commit, push, or GitHub mutation, check active sessions and overlapping issue, branch and PR-stack dependencies. Then claim the shared lock by atomically creating `.tmp/engineering-queue-write.lock` in the original checkout, using an operation that fails if the directory exists. Record the run ID, issue, branch and dependent PRs in the lock. Keep ownership until the write work finishes, and release only your own claim. Resolve an abandoned claim only after verifying its owner has ended and rechecking the branch heads. A run that cannot claim the lock can do read-only review, research, or verification on its own disposable copy. Recheck the target head immediately before pushing and use a fast-forward update.
+3. Use GitHub issues for scope and open decisions, PRs for exact-head validation and delivery, and committed docs for durable decisions and audits. Write material evidence where the next reviewer can find it. A local checkpoint can carry working details across sessions. Include the issue/PR, commit, completed work, actual verification, unresolved blocker and next action. Keep private data out of the record.
+4. Update the [weekly engineering digest](audits/weekly-engineering-digest.md) once per week, using repository history to retain earlier versions. Include completed work, outstanding PRs, blockers, architecture decisions, and the next priorities. Use the existing authorized PR when it owns the documentation. Link the primary issue, PR, CI or committed audit evidence.
+
+## Browser verification pilot
+
+The in-app browser repeatedly timed out during tab creation. The hosted pilot checks the preview separately: it records when loopback responds, when Chromium launches, and when Radar becomes usable. This isolates where the hosted smoke fails. The cause of the in-app attachment timeouts is still unconfirmed. [PR #50](https://github.com/courtjester15/ManaSpec/pull/50)
+
+- Mobile draft #50 at `943be3fa`: three fresh Ubuntu Chromium jobs passed on the first attempt. The run recorded loopback readiness at 1,017–1,019 ms, Chromium launch at 189–222 ms, and Radar readiness at 119–197 ms. The suite exercised responsive Notes, keyboard and focus return, exact saved search, discovery failure and retry, first-spec planning, buy, and partial sale on synthetic data. [Chromium run](https://github.com/courtjester15/ManaSpec/actions/runs/52052093442) · [PR evidence](https://github.com/courtjester15/ManaSpec/pull/50#issuecomment-8111094316)
+- Offline draft #51 at `9a6cad88`: the hosted run verified cold reopen at three widths, note persistence, guarded offline trades, worker update and retirement, and installed launch with the loopback host stopped. The installed launch used a disposable Chromium profile. [Chromium run](https://github.com/courtjester15/ManaSpec/actions/runs/52219361204) · [PR evidence](https://github.com/courtjester15/ManaSpec/pull/51)
+
+Keep the hosted smoke scoped to synthetic data and isolated profiles. Retain separate evidence for manual visual critique, device-specific installation, and the [#27 release gates](https://github.com/courtjester15/ManaSpec/issues/27) for direct-file opening and authorized owner-origin compatibility. Before consolidating the pilot into shared candidate CI, review the two draft workflows together and keep their distinct mobile and offline acceptance checks.

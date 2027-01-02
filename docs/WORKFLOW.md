@@ -20,6 +20,8 @@ The owner's 2026-10-31 handoff and [Epic #26](https://github.com/courtjester15/M
 
 Docs own durable present truth; Issues own work and discovery; PRs/Git own delivered proof/history. Chat and archived notes are not the sole record of decisions.
 
+Follow the [engineering queue](ENGINEERING_QUEUE.md) for scheduled work, fresh-session checkpoints, shared write ownership and the [weekly engineering digest](audits/weekly-engineering-digest.md).
+
 ## Issue classification and execution
 
 Use `P0`–`P3` for **implementation-ready** and `E0`–`E3` for **exploration/evidence** where labels exist. `0` immediate, `1` near-term, `2` later, `3` deferred/dependent. Priority and readiness differ: an important `E1` is still not a build order. Agree new/material classifications with Jason rather than auto-labeling.
@@ -191,6 +193,22 @@ Use the docs ownership map in [README](README.md) before adding or moving docume
 Avoid duplicating the same truth across multiple active docs. If a topic belongs in a new ownership doc, link to that doc instead of restating it in full.
 
 Audit docs are allowed to be more diagnostic and time-bound than active docs. They can propose work, but they do not define current behavior until their findings are promoted into README, Architecture, Data Model, Style Guide, Roadmap, Workflow, or Decisions.
+
+## Engineering checks
+
+Use Node 24 and install the pinned development dependencies with `npm ci` from `react-app/`. Iterate with `node --test --test-isolation=none src/test/<suite>.test.js` from that directory.
+
+| Command | Evidence |
+| --- | --- |
+| `npm run lint` and `npm run format:check` | Source policy and reproducible source bytes |
+| `npm run lint:js` | JS/JSX syntax, correctness warnings, and domain import boundaries |
+| `npm test` | Functional, financial and storage regression coverage |
+| `node tools/check-sprint-render.mjs` from `react-app/` | Static React render checks over synthetic routes and receipts |
+| `node tools/check-engineering-docs.mjs` from the repository root | Skill map, metadata and local references |
+
+ESLint warnings are advisory and should be checked against the affected workflow. Parsing failures and forbidden domain imports fail the command. Keep formatting changes limited to the issue. Use `node tools/check-engineering-docs.mjs --staged` to check the index before committing skill changes.
+
+The React candidate PR workflow exercises these checks alongside vanilla compatibility, all four React builds, generated artifact freshness and release packaging. The workflow produces review artifacts. Interactive UI acceptance and live-origin release gates still use the evidence required below and in [Deployment](DEPLOYMENT.md).
 
 ## Browser Testing
 
