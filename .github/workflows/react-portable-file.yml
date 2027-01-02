@@ -30,7 +30,7 @@ jobs:
         run: |
           node <<'JS'
           const assert = require("node:assert/strict");
-          const { readFile } = require("node:fs/promises");
+          const { readFile, writeFile } = require("node:fs/promises");
           const { join, resolve } = require("node:path");
           const { performance } = require("node:perf_hooks");
           const { pathToFileURL } = require("node:url");
@@ -321,6 +321,126 @@ jobs:
             console.log("Keyboard handoff focused the sale price and preserved the portfolio through cancellation.");
           }
 
+          async function verifySinglePrintingResearch(page, seed) {
+            const card = {
+              id: "11111111-1111-4111-8111-111111111111",
+              oracle_id: "22222222-2222-4222-8222-222222222222",
+              name: "Synthetic Archive Mage",
+              set: "tst",
+              set_name: "Synthetic Standard",
+              collector_number: "101",
+              released_at: "2025-01-01",
+              finishes: ["nonfoil", "foil"],
+              prices: { usd: "10.00", usd_foil: "500.00" },
+            };
+            const premium = {
+              ...card,
+              id: "33333333-3333-4333-8333-333333333333",
+              set: "pre",
+              set_name: "Synthetic Premium",
+              collector_number: "42",
+              finishes: ["foil", "etched"],
+              prices: { usd_foil: "450.00", usd_etched: null },
+            };
+            await page.route(url =>
+              url.origin === "https://api.scryfall.com" &&
+              url.pathname === "/cards/search" &&
+              url.searchParams.get("q") === `oracleid:${card.oracle_id}`,
+              route => route.fulfill({ json: { object: "list", data: [card, premium] } }));
+            const watched = {
+              id: card.id, scryfall_id: card.id, oracle_id: card.oracle_id, name: card.name,
+              finish: "nonfoil", foil: false, set_code: "TST", set_name: card.set_name,
+              collector_number: card.collector_number, finishes: card.finishes, plannedQty: 1,
+              currentPrice: 10,
+            };
+            const seedPath = join(process.env.RUNNER_TEMP, "portable-single-evidence-input.json");
+            await writeFile(seedPath, JSON.stringify({ ...seed, data: { ...seed.data, radar: [watched] } }));
+            await restore(page, seedPath);
+            await goTo(page, "Radar");
+
+            const radar = page.locator('[aria-label="Radar ideas"]');
+            const detail = page.getByRole("dialog", { name: card.name, exact: true });
+            const trackedEvidence = detail.getByRole("region", { name: "Market evidence" });
+            const openComparables = detail.getByRole("button", { name: /^Comparable Printings/ });
+            const comparables = page.getByRole("dialog", { name: `${card.name} · Comparable Printings` });
+            const printing = label => comparables.locator(".comparable-evidence").filter({
+              has: comparables.getByRole("link", { name: label, exact: true }),
+            });
+            const nonfoil = printing("Synthetic Standard · TST #101 · nonfoil");
+            const foil = printing("Synthetic Standard · TST #101 · foil");
+            const premiumFoil = printing("Synthetic Premium · PRE #42 · foil");
+            const etched = printing("Synthetic Premium · PRE #42 · etched");
+            const evidence = row => row.getByRole("region", { name: "Market evidence" });
+            async function save(panel, source, price, low = "") {
+              await panel.getByRole("button", { name: "Add observation" }).press("Enter");
+              const form = page.getByRole("dialog", { name: "Save market evidence" });
+              const sourceInput = form.getByLabel("Source", { exact: true });
+              await form.locator("input:focus").and(sourceInput).waitFor();
+              await sourceInput.fill(source);
+              await form.getByLabel("Observed date and time").fill("2025-01-01T12:00");
+              await form.getByLabel("Market price (USD)").fill(price);
+              await form.getByLabel("Lowest relevant NM listing (USD)").fill(low);
+              await form.getByRole("button", { name: "Save evidence" }).click();
+              await form.waitFor({ state: "hidden" });
+            }
+            async function openTrackedPrinting() {
+              await radar.getByText(card.name, { exact: true }).click();
+              await detail.getByText("TST #101 · Nonfoil", { exact: true }).waitFor();
+            }
+            async function openComparison() {
+              await openComparables.press("Enter");
+              await foil.getByText("Scryfall reference $500.00", { exact: true }).waitFor();
+              await premiumFoil.getByText("Scryfall reference $450.00", { exact: true }).waitFor();
+              await etched.getByText("Scryfall reference Unavailable", { exact: true }).waitFor();
+              await premiumFoil.getByText(/Same card · treatment, supply and release age may differ/).waitFor();
+            }
+            async function expand(row) {
+              await row.getByText("Observe and compare this exact printing", { exact: true }).press("Enter");
+            }
+
+            const { marketObservations: previous, ...before } = await storageSnapshot(page);
+            assert.deepEqual(JSON.parse(previous ?? "[]"), []);
+            await openTrackedPrinting();
+            await save(trackedEvidence, "Synthetic nonfoil market check", "10", "14");
+            await trackedEvidence.getByText(/Synthetic nonfoil market check.*Stale/).waitFor();
+
+            await openComparison();
+            await expand(foil);
+            await evidence(foil).getByText(/No saved evidence/).waitFor();
+            await save(evidence(foil), "Synthetic standard foil market check", "500");
+            await evidence(foil).getByText("Unavailable", { exact: true }).waitFor();
+            await expand(premiumFoil);
+            await evidence(premiumFoil).getByText(/No saved evidence/).waitFor();
+            await save(evidence(premiumFoil), "Synthetic premium foil market check", "450", "475");
+            await expand(etched);
+            await evidence(etched).getByText(/No saved evidence/).waitFor();
+            await evidence(etched).getByText(/Etched requires its own quote/).waitFor();
+
+            const { marketObservations, ...after } = await storageSnapshot(page);
+            assert.deepEqual(after, before, "Comparable evidence may change only marketObservations");
+            const records = JSON.parse(marketObservations);
+            assert.deepEqual(records.map(row => [row.scryfall_id, row.finish, row.marketPrice, row.nmLow]), [
+              [premium.id, "foil", 450, 475],
+              [card.id, "foil", 500, null],
+              [card.id, "nonfoil", 10, 14],
+            ]);
+            assert.equal(new Set(records.map(row => row.assetKey)).size, 3);
+
+            await page.reload();
+            await openTrackedPrinting();
+            await trackedEvidence.getByText(/Synthetic nonfoil market check/).waitFor();
+            await openComparison();
+            for (const [row, source] of [
+              [nonfoil, /Synthetic nonfoil market check/],
+              [foil, /Synthetic standard foil market check/],
+              [premiumFoil, /Synthetic premium foil market check/],
+            ]) {
+              await expand(row);
+              await evidence(row).getByText(source).waitFor();
+            }
+            console.log("Singles research preserved three exact printing/finish records after reload; unsupported etched and missing NM stayed unavailable.");
+          }
+
           async function main() {
             const start = performance.now();
             const browser = await chromium.launch();
@@ -435,8 +555,11 @@ jobs:
               const roundTrip = await exportBackup(correctedRecovery, join(process.env.RUNNER_TEMP, "portable-reversal-restored.json"));
               assert.deepEqual(roundTrip.data, corrected.data);
               await verifyExitResearch(correctedRecovery, product);
-              assert.deepEqual(errors, []);
               console.log("A fresh profile restored the corrected portfolio and complete audit trail.");
+              await correctedRecovery.context().close();
+              const singles = await openPortable(browser, errors);
+              await verifySinglePrintingResearch(singles, seed);
+              assert.deepEqual(errors, []);
             } catch (error) {
               if (errors.length) console.error("Browser errors:", errors);
               throw error;
