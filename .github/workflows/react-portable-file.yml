@@ -261,7 +261,7 @@ jobs:
             await cash.getByLabel("Estimated marketplace fee %").fill("10");
             await cash.getByLabel("Shipping / postage paid").fill("5.00");
             await credit.getByLabel("Channel / route name").fill("Synthetic credit buylist");
-            await credit.getByLabel("Payout").selectOption("credit");
+            await credit.getByRole("combobox", { name: /^Payout/ }).selectOption("credit");
             await credit.getByLabel("Price per unit (USD)").fill("180.00");
 
             const amount = (section, label) => section.locator("dt").and(section.getByText(label, { exact: true })).locator("xpath=following-sibling::dd[1]");
@@ -281,7 +281,7 @@ jobs:
             }
 
             await desk.getByRole("button", { name: "Save research" }).click();
-            await desk.getByRole("status").getByText(/Comparison saved as research/).waitFor();
+            await desk.getByRole("status").filter({ hasText: "Comparison saved as research" }).waitFor();
             const { marketObservations, ...afterResearch } = await storageSnapshot(page);
             const { marketObservations: previousResearch, ...before } = beforeResearch;
             assert.deepEqual(afterResearch, before, "Research can change only marketObservations");
