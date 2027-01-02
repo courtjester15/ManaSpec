@@ -364,7 +364,7 @@ jobs:
             const openComparables = detail.getByRole("button", { name: /^Comparable Printings/ });
             const comparables = page.getByRole("dialog", { name: `${card.name} · Comparable Printings` });
             const printing = label => comparables.locator(".comparable-evidence").filter({
-              has: comparables.getByRole("link", { name: label, exact: true }),
+              has: page.getByRole("link", { name: label, exact: true }),
             });
             const nonfoil = printing("Synthetic Standard · TST #101 · nonfoil");
             const foil = printing("Synthetic Standard · TST #101 · foil");
@@ -389,7 +389,12 @@ jobs:
             }
             async function openComparison() {
               await openComparables.press("Enter");
+              try {
               await foil.getByText("Scryfall reference $500.00", { exact: true }).waitFor();
+            } catch (error) {
+              console.error("Comparable printings:", await comparables.ariaSnapshot());
+              throw error;
+            }
               await premiumFoil.getByText("Scryfall reference $450.00", { exact: true }).waitFor();
               await etched.getByText("Scryfall reference Unavailable", { exact: true }).waitFor();
               await premiumFoil.getByText(/Same card · treatment, supply and release age may differ/).waitFor();
